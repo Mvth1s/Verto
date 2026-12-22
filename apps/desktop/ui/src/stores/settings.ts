@@ -25,14 +25,12 @@ export const useSettingsStore = defineStore('settings', () => {
   const keepAspectRatio = ref(true)
   const outputDirectory = ref<string | null>(load('verto.outputDirectory', null))
   const preserveMetadata = ref(load('verto.preserveMetadata', false))
-  const overwriteOriginals = ref(load('verto.overwriteOriginals', false))
 
   watch(quality, (v) => persist('verto.quality', v))
   watch(bitrate, (v) => persist('verto.bitrate', v))
   watch(videoCodec, (v) => persist('verto.videoCodec', v))
   watch(outputDirectory, (v) => persist('verto.outputDirectory', v))
   watch(preserveMetadata, (v) => persist('verto.preserveMetadata', v))
-  watch(overwriteOriginals, (v) => persist('verto.overwriteOriginals', v))
 
   return {
     outputFormat,
@@ -45,6 +43,5 @@ export const useSettingsStore = defineStore('settings', () => {
     keepAspectRatio,
     outputDirectory,
     preserveMetadata,
-    overwriteOriginals,
   }
 })

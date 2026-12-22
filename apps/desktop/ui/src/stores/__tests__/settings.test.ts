@@ -13,7 +13,6 @@ describe('useSettingsStore', () => {
     expect(store.quality).toBe(85)
     expect(store.outputDirectory).toBeNull()
     expect(store.preserveMetadata).toBe(false)
-    expect(store.overwriteOriginals).toBe(false)
   })
 
   it('can update outputFormat', () => {

@@ -26,6 +26,9 @@ pub async fn convert_document(
         }
     }
 
+    let out = crate::converters::output_path(&input_path, &output_format, output_path);
+    let output_path = Some(out);
+
     let result =
         pandoc_converter::convert(&app, &input_path, &output_format, output_path.as_deref())
             .await?;

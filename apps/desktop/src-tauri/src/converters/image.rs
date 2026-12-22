@@ -1,4 +1,5 @@
-use image::ImageFormat;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use std::path::Path;
 
 #[derive(Debug)]
@@ -42,7 +43,15 @@ pub fn convert(
         .map_err(|e| e.to_string())?
         .len();
 
-    let mut img = image::open(input).map_err(|e| format!("Failed to open image: {}", e))?;
+    let open_error = |e: image::ImageError| format!("Failed to open image: {}", e);
+    let mut decoder = ImageReader::open(input)
+        .map_err(|e| e.to_string())?
+        .into_decoder()
+        .map_err(open_error)?;
+    // Phones store portrait photos sideways, with a tag telling how to turn them.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder).map_err(open_error)?;
+    img.apply_orientation(orientation);
 
     if let Some((w, h)) = resize {
         img = img.resize(w, h, image::imageops::FilterType::Lanczos3);
@@ -64,7 +73,7 @@ pub fn convert(
             } else {
                 img
             };
-            image::DynamicImage::ImageRgba8(img.into_rgba8())
+            DynamicImage::ImageRgba8(img.into_rgba8())
                 .save_with_format(&out_path, ImageFormat::Ico)
                 .map_err(|e| e.to_string())?;
         }
@@ -221,6 +230,26 @@ mod tests {
         assert_eq!(format_to_extension(ImageFormat::Jpeg), "jpg");
         assert_eq!(format_to_extension(ImageFormat::Png), "png");
         assert_eq!(format_to_extension(ImageFormat::WebP), "webp");
+    }
+
+    #[test]
+    fn test_phone_photo_is_turned_upright() {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(40, 20)
+            .write_to(&mut jpeg, ImageFormat::Jpeg)
+            .unwrap();
+        // EXIF block with orientation 6 (turn 90° clockwise), right after the JPEG marker.
+        let exif = b"\xFF\xE1\x00\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let mut photo = jpeg.into_inner();
+        photo.splice(2..2, exif.iter().copied());
+
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("photo.jpg").to_string_lossy().into_owned();
+        let output = dir.path().join("photo.png").to_string_lossy().into_owned();
+        std::fs::write(&input, photo).unwrap();
+        let result = convert(&input, "png", None, Some(&output), None);
+        assert!(result.is_ok(), "Conversion failed: {:?}", result.err());
+        assert_eq!(image::image_dimensions(&output).unwrap(), (20, 40));
     }
 
     #[test]

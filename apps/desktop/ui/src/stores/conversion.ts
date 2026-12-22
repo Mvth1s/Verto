@@ -91,8 +91,6 @@ const DOCUMENT_EXTENSIONS = [
   'txt',
   'csv',
   'wiki',
-  'adoc',
-  'asciidoc',
 ]
 const AUDIO_EXTENSIONS = [
   'mp3',
@@ -139,15 +137,23 @@ function supportedExtensions(category: FileCategory): string[] {
   return VIDEO_EXTENSIONS
 }
 
+/** Last part of a native path. `\` separates folders on Windows but is a valid character elsewhere. */
+export function fileName(path: string): string {
+  return path.split(path.startsWith('/') ? '/' : /[\\/]/).pop() ?? path
+}
+
+function parentDirectory(path: string): string {
+  return path.slice(0, -fileName(path).length - 1)
+}
+
 function buildOutputPath(
   inputPath: string,
   outputFormat: string,
   outputDirectory: string | null,
 ): string {
-  const base = inputPath.replace(/\.[^/.]+$/, '')
-  const name = base.split('/').pop() ?? base
-  const dir = outputDirectory ?? inputPath.replace(/\/[^/]+$/, '')
-  return `${dir}/${name}.${outputFormat}`
+  const name = fileName(inputPath).replace(/\.[^.]+$/, '')
+  const separator = inputPath.startsWith('/') ? '/' : '\\'
+  return `${outputDirectory ?? parentDirectory(inputPath)}${separator}${name}.${outputFormat}`
 }
 
 export const useConversionStore = defineStore('conversion', () => {
@@ -191,7 +197,7 @@ export const useConversionStore = defineStore('conversion', () => {
     const paths = await invoke<string[]>('list_directory', { dirPath, recursive: true })
     const files = paths
       .filter((p) => supported.includes(p.split('.').pop()?.toLowerCase() ?? ''))
-      .map((p) => ({ name: p.split('/').pop() ?? p, path: p }))
+      .map((p) => ({ name: fileName(p), path: p }))
     addFiles(files, category)
   }
 
@@ -226,7 +232,8 @@ export const useConversionStore = defineStore('conversion', () => {
   }
 
   async function convertAll(category: FileCategory = 'image') {
-    const settings = useSettingsStore()
+    // Copied: switching tab or changing a setting must not affect the running batch.
+    const settings = { ...useSettingsStore().$state }
     const toConvert = queue.value.filter((f) => f.status === 'waiting' && f.category === category)
     if (toConvert.length === 0) return
 
@@ -235,6 +242,7 @@ export const useConversionStore = defineStore('conversion', () => {
 
     for (const file of toConvert) {
       if (cancelRequested.value) break
+      if (!queue.value.some((f) => f.id === file.id)) continue
 
       file.status = 'converting'
       file.progress = undefined
@@ -250,17 +258,9 @@ export const useConversionStore = defineStore('conversion', () => {
             outputPath,
           })
         } else if (category === 'audio') {
-          const isLossless = [
-            'flac',
-            'wav',
-            'aiff',
-            'aif',
-            'wv',
-            'ape',
-            'tta',
-            'caf',
-            'au',
-          ].includes(settings.outputFormat)
+          const isLossless = ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au'].includes(
+            settings.outputFormat,
+          )
           result = await invoke<ConversionResult>('convert_audio', {
             inputPath: file.path,
             outputFormat: settings.outputFormat,
@@ -338,7 +338,8 @@ export const useConversionStore = defineStore('conversion', () => {
 
       const firstDone = queue.value.find((f) => f.category === category && f.status === 'done')
       const outputDir =
-        settings.outputDirectory ?? firstDone?.outputPath?.replace(/\/[^/]+$/, '') ?? null
+        settings.outputDirectory ??
+        (firstDone?.outputPath ? parentDirectory(firstDone.outputPath) : null)
       if (outputDir) {
         lastOutputDirectory.value = outputDir
         showOpenFolderPrompt.value = true

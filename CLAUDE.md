@@ -148,9 +148,9 @@ The Vue store registers a global listener with `listen('conversion-progress', ..
 | AVIF (sortie) | FFmpeg sidecar |
 | HEIC, HEIF, PSD, DDS, EXR, QOI (entrée seulement) | FFmpeg sidecar (décoder uniquement) |
 | Documents : html, pdf, docx, md, rst, odt, epub, txt, tex, adoc, org, rtf, pptx, ipynb, revealjs... | Pandoc sidecar |
-| Audio lossy : mp3, aac, m4a, opus, ogg, spx, wma, amr, mp2, ra, ac3, eac3, dts, mka | FFmpeg sidecar |
-| Audio lossless : flac, wav, aiff/aif, wv, ape, tta, caf, au | FFmpeg sidecar |
-| Video : mp4, mkv, mov, webm, avi, m4v, ogv, gif, ts, flv, 3gp, mts, mxf, mpg, vob, wmv, asf, divx, rm, apng | FFmpeg sidecar |
+| Audio lossy : mp3, aac, m4a, opus, ogg, spx, wma, amr, mp2, ra, ac3, eac3, mka | FFmpeg sidecar |
+| Audio lossless : flac, wav, aiff/aif, wv, tta, caf, au | FFmpeg sidecar |
+| Video : mp4, mkv, mov, webm, avi, m4v, ogv, gif, ts, flv, 3gp, mts, mxf, mpg, vob, wmv, asf, rm, apng | FFmpeg sidecar |
 
 **Routage image** (`commands/image.rs`) : si le format d'entrée est dans `FFMPEG_INPUT_FORMATS` (heic, heif, psd, dds, exr, qoi) ou la sortie dans `FFMPEG_OUTPUT_FORMATS` (avif), FFmpeg est utilisé même si la sortie serait normalement gérée par le crate `image`.
 

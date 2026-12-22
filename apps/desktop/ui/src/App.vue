@@ -5,7 +5,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
-import { useConversionStore } from './stores/conversion'
+import { fileName, useConversionStore } from './stores/conversion'
 import { useSettingsStore } from './stores/settings'
 import { type Locale } from './i18n'
 
@@ -25,9 +25,9 @@ const AUDIO_FORMAT_GROUPS: FormatGroup[] = [
   },
   {
     label: 'Lossless',
-    formats: ['flac', 'wav', 'aiff', 'aif', 'wv', 'ape', 'tta', 'caf', 'au'],
+    formats: ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au'],
   },
-  { label: 'Broadcast', formats: ['ac3', 'eac3', 'dts', 'mka'] },
+  { label: 'Broadcast', formats: ['ac3', 'eac3', 'mka'] },
 ]
 const DOCUMENT_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Core', formats: ['html', 'pdf', 'docx', 'md', 'odt', 'epub', 'rst'] },
@@ -57,7 +57,7 @@ const VIDEO_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Common', formats: ['avi', 'm4v', 'ogv', 'gif', 'ts', 'flv'] },
   { label: 'Mobile', formats: ['3gp', 'f4v', '3g2'] },
   { label: 'Broadcast & Pro', formats: ['mts', 'mxf', 'mpg', 'vob', 'wmv'] },
-  { label: 'Legacy', formats: ['asf', 'divx', 'rm', 'apng'] },
+  { label: 'Legacy', formats: ['asf', 'rm', 'apng'] },
 ]
 
 const VIDEO_CODECS_FOR_FORMAT: Record<string, string[]> = {
@@ -74,12 +74,11 @@ const VIDEO_CODECS_FOR_FORMAT: Record<string, string[]> = {
   '3g2': ['h264', 'h265'],
   mts: ['h264', 'h265'],
   mxf: ['h264', 'h265'],
-  divx: ['h264'],
 }
 // Formats using a fixed encoder — codec selector is hidden for these
 const VIDEO_FIXED_CODEC_FORMATS = new Set(['gif', 'apng', 'ogv', 'mpg', 'vob', 'wmv', 'asf', 'rm'])
 
-const AUDIO_LOSSLESS_FORMATS = ['flac', 'wav', 'aiff', 'aif', 'wv', 'ape', 'tta', 'caf', 'au']
+const AUDIO_LOSSLESS_FORMATS = ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au']
 
 const { t, locale: i18nLocale } = useI18n()
 const activeCategory = ref<Category>('images')
@@ -235,7 +234,7 @@ function formatPercent(input: number, output: number): string {
 }
 
 function isLikelyDirectory(path: string): boolean {
-  const name = path.split('/').pop() ?? ''
+  const name = fileName(path)
   return !name.includes('.')
 }
 
@@ -283,8 +282,6 @@ async function openFilePicker() {
           'txt',
           'csv',
           'wiki',
-          'adoc',
-          'asciidoc',
         ],
       },
     ]
@@ -342,7 +339,7 @@ async function openFilePicker() {
   if (!selected) return
   const paths = Array.isArray(selected) ? selected : [selected]
   conversion.addFiles(
-    paths.map((p: string) => ({ name: p.split('/').pop() ?? p, path: p })),
+    paths.map((p: string) => ({ name: fileName(p), path: p })),
     activeFileCategory.value,
   )
 }
@@ -463,10 +460,7 @@ onMounted(async () => {
         if (isLikelyDirectory(p)) {
           conversion.addDirectory(p, activeFileCategory.value)
         } else {
-          conversion.addFiles(
-            [{ name: p.split('/').pop() ?? p, path: p }],
-            activeFileCategory.value,
-          )
+          conversion.addFiles([{ name: fileName(p), path: p }], activeFileCategory.value)
         }
       }
     }
@@ -644,24 +638,6 @@ onUnmounted(() => {
                 @click="settings.preserveMetadata = !settings.preserveMetadata"
                 @keydown.enter.space.prevent="
                   settings.preserveMetadata = !settings.preserveMetadata
-                "
-              ></div>
-            </div>
-
-            <div class="settings-row">
-              <label class="settings-row-label" for="sp-overwrite">{{
-                t('settings.overwrite_originals')
-              }}</label>
-              <div
-                id="sp-overwrite"
-                class="toggle"
-                :class="{ on: settings.overwriteOriginals }"
-                role="switch"
-                tabindex="0"
-                :aria-checked="settings.overwriteOriginals"
-                @click="settings.overwriteOriginals = !settings.overwriteOriginals"
-                @keydown.enter.space.prevent="
-                  settings.overwriteOriginals = !settings.overwriteOriginals
                 "
               ></div>
             </div>
@@ -1213,24 +1189,6 @@ onUnmounted(() => {
             :aria-label="t('settings.preserve_metadata')"
             @click="settings.preserveMetadata = !settings.preserveMetadata"
             @keydown.enter.space.prevent="settings.preserveMetadata = !settings.preserveMetadata"
-          ></div>
-        </div>
-        <div class="toggle-row" style="margin-top: 8px">
-          <label class="toggle-label" for="toggle-overwrite">{{
-            t('settings.overwrite_originals')
-          }}</label>
-          <div
-            id="toggle-overwrite"
-            class="toggle"
-            :class="{ on: settings.overwriteOriginals }"
-            role="switch"
-            tabindex="0"
-            :aria-checked="settings.overwriteOriginals"
-            :aria-label="t('settings.overwrite_originals')"
-            @click="settings.overwriteOriginals = !settings.overwriteOriginals"
-            @keydown.enter.space.prevent="
-              settings.overwriteOriginals = !settings.overwriteOriginals
-            "
           ></div>
         </div>
       </div>

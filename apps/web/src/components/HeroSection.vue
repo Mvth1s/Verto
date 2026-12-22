@@ -10,6 +10,7 @@ type DetectedOS = 'windows' | 'macos' | 'linux' | 'unknown'
 
 function detectOS(): DetectedOS {
   const ua = navigator.userAgent
+  if (/Android|iPhone|iPad/i.test(ua)) return 'unknown' // no mobile version
   if (/Windows/i.test(ua)) return 'windows'
   if (/Mac OS X|Macintosh/i.test(ua)) return 'macos'
   if (/Linux/i.test(ua)) return 'linux'

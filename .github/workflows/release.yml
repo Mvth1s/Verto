@@ -141,6 +141,7 @@ jobs:
             const p = 'apps/desktop/src-tauri/tauri.conf.json';
             const c = JSON.parse(fs.readFileSync(p, 'utf8'));
             c.version = process.env.NEW_VERSION;
+            c.bundle.createUpdaterArtifacts = true; // needs the signing key, only available here
             fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
             console.log('tauri.conf.json version set to', process.env.NEW_VERSION);
           "
@@ -161,3 +162,9 @@ jobs:
           releaseBody: See CHANGELOG.md for details.
           releaseDraft: false
           prerelease: false
+
+      - name: Check that the auto-update file is published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release view "v${{ needs.release.outputs.new_release_version }}" --json assets --jq '.assets[].name' | grep -x latest.json
