@@ -296,6 +296,10 @@ mod tests {
             assert!(contains(&pdf, "841.8"), "the page is not A4");
         }
 
+        let links = dir.path().join("links.md");
+        std::fs::write(&links, "[top](#) [code](#c)\n\n```{#c}\ncode\n```\n").unwrap();
+        convert(&links, "pdf");
+
         let table = dir.path().join("table.csv");
         std::fs::write(&table, "ligne,prix\n".repeat(200)).unwrap();
         let pages = convert(&table, "pdf")
