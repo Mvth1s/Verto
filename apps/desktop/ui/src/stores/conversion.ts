@@ -76,6 +76,19 @@ const IMAGE_EXTENSIONS = [
   'dds',
   'exr',
   'qoi',
+  'jfif',
+  'jp2',
+  'j2k',
+  'jls',
+  'tga',
+  'dpx',
+  'sgi',
+  'pcx',
+  'ppm',
+  'pgm',
+  'pbm',
+  'pam',
+  'xbm',
 ]
 const DOCUMENT_EXTENSIONS = [
   'md',
@@ -91,6 +104,21 @@ const DOCUMENT_EXTENSIONS = [
   'txt',
   'csv',
   'wiki',
+  'latex',
+  'rtf',
+  'ipynb',
+  'fb2',
+  'typ',
+  'tsv',
+  'opml',
+  'docbook',
+  'dbk',
+  'textile',
+  'dokuwiki',
+  'muse',
+  'dj',
+  't2t',
+  'pod',
 ]
 const AUDIO_EXTENSIONS = [
   'mp3',
@@ -108,6 +136,30 @@ const AUDIO_EXTENSIONS = [
   'aiff',
   'aif',
   'caf',
+  'oga',
+  'm4b',
+  'm4r',
+  'weba',
+  'spx',
+  'mp2',
+  'ra',
+  'gsm',
+  'awb',
+  'w64',
+  'voc',
+  'au',
+  'aifc',
+  'tta',
+  'tak',
+  'shn',
+  'mpc',
+  'dsf',
+  'dff',
+  'ac3',
+  'eac3',
+  'dts',
+  'thd',
+  'mlp',
 ]
 const VIDEO_EXTENSIONS = [
   'mp4',
@@ -128,13 +180,50 @@ const VIDEO_EXTENSIONS = [
   'rmvb',
   'divx',
   'f4v',
+  'mpg',
+  'mpeg',
+  'm2v',
+  'mod',
+  'tod',
+  'mxf',
+  'asf',
+  '3g2',
+  'wtv',
+  'dv',
+  'swf',
+  'gif',
+  'nut',
+  'mjpeg',
+  'y4m',
+  'h264',
+  'hevc',
+  'ivf',
 ]
 
-function supportedExtensions(category: FileCategory): string[] {
+export function supportedExtensions(category: FileCategory): string[] {
   if (category === 'image') return IMAGE_EXTENSIONS
   if (category === 'document') return DOCUMENT_EXTENSIONS
   if (category === 'audio') return AUDIO_EXTENSIONS
   return VIDEO_EXTENSIONS
+}
+
+export const AUDIO_LOSSLESS_FORMATS = [
+  'flac',
+  'wav',
+  'w64',
+  'aiff',
+  'aif',
+  'wv',
+  'tta',
+  'caf',
+  'au',
+  'voc',
+  'thd',
+]
+
+/** Web slides are pages: any other extension would not open in a browser. */
+export function outputExtension(format: string): string {
+  return ['s5', 'slidy', 'slideous', 'revealjs'].includes(format) ? 'html' : format
 }
 
 /** Last part of a native path. `\` separates folders on Windows but is a valid character elsewhere. */
@@ -153,7 +242,7 @@ function buildOutputPath(
 ): string {
   const name = fileName(inputPath).replace(/\.[^.]+$/, '')
   const separator = inputPath.startsWith('/') ? '/' : '\\'
-  return `${outputDirectory ?? parentDirectory(inputPath)}${separator}${name}.${outputFormat}`
+  return `${outputDirectory ?? parentDirectory(inputPath)}${separator}${name}.${outputExtension(outputFormat)}`
 }
 
 export const useConversionStore = defineStore('conversion', () => {
@@ -258,9 +347,7 @@ export const useConversionStore = defineStore('conversion', () => {
             outputPath,
           })
         } else if (category === 'audio') {
-          const isLossless = ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au'].includes(
-            settings.outputFormat,
-          )
+          const isLossless = AUDIO_LOSSLESS_FORMATS.includes(settings.outputFormat)
           result = await invoke<ConversionResult>('convert_audio', {
             inputPath: file.path,
             outputFormat: settings.outputFormat,

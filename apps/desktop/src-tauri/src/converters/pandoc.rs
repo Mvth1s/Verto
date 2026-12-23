@@ -12,10 +12,10 @@ pub struct ConversionResult {
 const ALLOWED_FORMATS: &[&str] = &[
     // Core
     "html", "pdf", "docx", "md", "rst", "odt", "epub", // Text/markup - priority
-    "txt", "tex", "adoc", "org", "rtf", "pptx", // Data
-    "ipynb", "docbook", "json", "xml", // Niche
+    "txt", "tex", "typ", "adoc", "org", "rtf", "pptx", // Data
+    "ipynb", "docbook", "json", "xml", "opml", // Niche
     "textile", "wiki", "dokuwiki", "muse", "man", "ms", "beamer", "tei", "fb2", "icml", "jira",
-    "markua", "zimwiki", // Web presentations
+    "markua", "zimwiki", "xwiki", "dj", "texi", // Web presentations
     "s5", "slidy", "slideous", "revealjs",
 ];
 
@@ -30,7 +30,19 @@ fn output_format_flag(format: &str) -> &str {
         "wiki" => "mediawiki",
         "docbook" => "docbook5",
         "xml" => "jats",
+        "typ" => "typst",
+        "dj" => "djot",
+        "texi" => "texinfo",
         other => other,
+    }
+}
+
+/// Reader to ask for when Pandoc does not recognise the extension and would read Markdown.
+fn input_format_flag(input_path: &str) -> Option<&'static str> {
+    let extension = std::path::Path::new(input_path).extension()?.to_str()?;
+    match extension.to_lowercase().as_str() {
+        "dbk" | "docbook" => Some("docbook"),
+        _ => None,
     }
 }
 
@@ -39,7 +51,7 @@ fn pandoc_args(input_path: &str, output_format: &str, out_path: &str) -> Vec<Str
     let dir = std::path::Path::new(input_path)
         .parent()
         .unwrap_or(std::path::Path::new("."));
-    vec![
+    let mut args = vec![
         input_path.to_string(),
         "-s".to_string(),
         format!("--resource-path={}", dir.display()),
@@ -47,7 +59,11 @@ fn pandoc_args(input_path: &str, output_format: &str, out_path: &str) -> Vec<Str
         output_format_flag(output_format).to_string(),
         "-o".to_string(),
         out_path.to_string(),
-    ]
+    ];
+    if let Some(reader) = input_format_flag(input_path) {
+        args.extend(["-f".to_string(), reader.to_string()]);
+    }
+    args
 }
 
 pub async fn convert(
@@ -237,6 +253,46 @@ mod tests {
         assert!(convert("html").starts_with(b"<!DOCTYPE html>"));
         let docx = convert("docx");
         assert!(docx.windows(10).any(|w| w == b"word/media"));
+    }
+
+    /// Writes every offered format, then reads back the ones the app accepts as input.
+    #[test]
+    fn test_every_format_with_app_options() {
+        let pandoc = match pandoc_bin() {
+            Some(p) => p,
+            None => return,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("note.md");
+        std::fs::write(&input, "# Title\n\nSome **needle** text.\n").unwrap();
+        let mut failures = Vec::new();
+        let mut convert = |input: &PathBuf, format: &str, output: PathBuf| {
+            let args = pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap());
+            let out = std::process::Command::new(&pandoc)
+                .args(args)
+                .output()
+                .expect("failed to run pandoc");
+            if !out.status.success() {
+                let error = String::from_utf8_lossy(&out.stderr);
+                failures.push(format!("{} to {}: {}", input.display(), format, error));
+            }
+            output
+        };
+        // PDF needs LaTeX, which the app asks the user to install.
+        for format in ALLOWED_FORMATS.iter().filter(|f| **f != "pdf") {
+            convert(&input, format, dir.path().join(format!("out.{}", format)));
+        }
+        let readable = [
+            "html", "docx", "md", "rst", "odt", "epub", "tex", "typ", "org", "rtf", "ipynb",
+            "docbook", "opml", "textile", "wiki", "dokuwiki", "muse", "fb2", "dj",
+        ];
+        for format in readable {
+            let written = dir.path().join(format!("out.{}", format));
+            let back = convert(&written, "html", dir.path().join(format!("{}.html", format)));
+            let html = std::fs::read_to_string(back).unwrap();
+            assert!(html.contains("<strong>needle</strong>"), "{}: {}", format, html);
+        }
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 
     #[test]

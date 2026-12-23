@@ -52,6 +52,29 @@ describe('useConversionStore', () => {
       })
     })
 
+    it.each([
+      ['image', 'scan.jp2'],
+      ['document', 'letter.rtf'],
+      ['audio', 'film.dts'],
+      ['video', 'tape.mpg'],
+    ] as const)('accepts a less common %s: %s', (category, name) => {
+      const store = useConversionStore()
+      store.addFiles([{ name, path: `/tmp/${name}` }], category)
+      expect(store.queue).toHaveLength(1)
+    })
+
+    it('saves web slides as a page that a browser opens', async () => {
+      mockInvoke.mockResolvedValue(DOC_RESULT)
+      const store = useConversionStore()
+      useSettingsStore().outputFormat = 'revealjs'
+      store.addFiles([{ name: 'talk.md', path: '/tmp/talk.md' }], 'document')
+      await store.convertAll('document')
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'convert_document',
+        expect.objectContaining({ outputFormat: 'revealjs', outputPath: '/tmp/talk.html' }),
+      )
+    })
+
     it('adds document file with correct category', () => {
       const store = useConversionStore()
       store.addFiles([{ name: 'doc.md', path: '/tmp/doc.md' }], 'document')

@@ -113,18 +113,18 @@ pub struct ConversionResult {
 
 const ALLOWED_FORMATS: &[&str] = &[
     // Lossy modern
-    "mp3", "aac", "m4a", "opus", "ogg", "spx",
+    "mp3", "aac", "m4a", "m4b", "m4r", "opus", "weba", "ogg", "oga", "spx",
     // Lossy legacy (may fail if FFmpeg not built with these codecs)
     "wma", "amr", "gsm", "mp2", "ra", // Lossless
-    "flac", "wav", "aiff", "aif", "wv", "tta", "caf", "au", // Broadcast
-    "ac3", "eac3", "mka",
+    "flac", "wav", "w64", "aiff", "aif", "wv", "tta", "caf", "au", "voc", // Broadcast
+    "ac3", "eac3", "dts", "thd", "mka",
 ];
 
 /// Explicit audio codec for pure audio output.
 fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
     match output_format {
         // Lossless
-        "wav" => Ok("pcm_s16le"),
+        "wav" | "w64" | "voc" => Ok("pcm_s16le"),
         "flac" => Ok("flac"),
         "aiff" | "aif" => Ok("pcm_s16be"),
         "wv" => Ok("wavpack"),
@@ -132,9 +132,9 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
         "caf" | "au" => Ok("pcm_s16be"),
         // Lossy modern
         "mp3" => Ok("libmp3lame"),
-        "aac" | "m4a" => Ok("aac"),
-        "opus" => Ok("libopus"),
-        "ogg" => Ok("libvorbis"),
+        "aac" | "m4a" | "m4b" | "m4r" => Ok("aac"),
+        "opus" | "weba" => Ok("libopus"),
+        "ogg" | "oga" => Ok("libvorbis"),
         "spx" => Ok("libspeex"),
         // Lossy legacy (may fail if FFmpeg not built with these codecs)
         "wma" => Ok("wmav2"),
@@ -145,6 +145,8 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
         "mka" => Ok("flac"),
         "ac3" => Ok("ac3"),
         "eac3" => Ok("eac3"),
+        "dts" => Ok("dca"),
+        "thd" => Ok("truehd"),
         "mp2" => Ok("mp2"),
         other => Err(format!("Unsupported audio format: {}", other)),
     }
@@ -159,12 +161,12 @@ fn audio_args(output_format: &str, bitrate: Option<u32>) -> Result<Vec<String>, 
     }
     if let Some(br) = bitrate {
         match output_format {
-            // GSM has a single bitrate and refuses any other.
-            "gsm" => {}
+            // Lossless, or a single bitrate.
+            "gsm" | "dts" | "thd" => {}
             // Vorbis refuses bitrates that do not suit the source, but takes any quality (0-10).
-            "ogg" => args.extend(["-q:a".to_string(), (br / 32).min(9).to_string()]),
+            "ogg" | "oga" => args.extend(["-q:a".to_string(), (br / 32).min(9).to_string()]),
             // Opus stops at 256 kbps per channel.
-            "opus" => args.extend(["-b:a".to_string(), format!("{}k", br.min(256))]),
+            "opus" | "weba" => args.extend(["-b:a".to_string(), format!("{}k", br.min(256))]),
             _ => args.extend(["-b:a".to_string(), format!("{}k", br)]),
         }
     }
@@ -178,6 +180,9 @@ fn audio_filter(output_format: &str) -> Option<&'static str> {
         "amr" | "gsm" | "ra" => Some("aformat=sample_rates=8000:channel_layouts=mono"),
         "wma" => Some("aformat=sample_rates=48000|44100|22050|8000:channel_layouts=stereo|mono"),
         "mp2" => Some("aformat=sample_rates=48000|44100|32000:channel_layouts=stereo"),
+        "dts" => Some("aformat=sample_rates=48000|44100:channel_layouts=stereo|5.1(side)"),
+        "thd" => Some("aformat=sample_rates=48000|96000:channel_layouts=stereo|5.1"),
+        "voc" => Some("aformat=channel_layouts=stereo|mono"),
         _ => None,
     }
 }
@@ -185,6 +190,15 @@ fn audio_filter(output_format: &str) -> Option<&'static str> {
 /// What a format needs on top of its codecs.
 fn extra_args(output_format: &str) -> &'static [&'static str] {
     match output_format {
+        // Extensions FFmpeg does not know.
+        "m4r" => &["-f", "ipod"],
+        "weba" => &["-f", "webm"],
+        "divx" => &["-f", "avi", "-vtag", "DIVX"],
+        // Encoders FFmpeg calls experimental. DTS needs a high bitrate for 5.1.
+        "dts" => &["-strict", "-2", "-b:a", "768k"],
+        "thd" => &["-strict", "-2"],
+        // Loop like a GIF.
+        "webp" => &["-loop", "0"],
         // Only 48 kHz audio, and only broadcast frame rates unless told otherwise.
         "mxf" => &["-ar", "48000", "-strict", "unofficial"],
         "wmv" | "asf" => &["-ar", "48000", "-ac", "2"],
@@ -310,16 +324,18 @@ pub async fn convert(
 }
 
 const FFMPEG_IMAGE_OUTPUT_FORMATS: &[&str] = &[
-    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif", "ico",
+    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif", "ico", // Photo and film
+    "jp2", "jls", "tga", "exr", "dpx", "sgi", // Simple and old
+    "pcx", "ppm", "pgm", "pbm", "pam", "xbm",
 ];
 
 pub const VIDEO_FORMATS: &[&str] = &[
     // Modern
     "mp4", "mkv", "mov", "webm", // Common
-    "avi", "m4v", "ogv", "gif", "ts", "flv", // Mobile
+    "avi", "m4v", "ogv", "gif", "webp", "ts", "flv", // Mobile
     "3gp", "f4v", "3g2", // Broadcast & Pro
-    "mts", "mxf", "mpg", "vob", "wmv", // Legacy
-    "asf", "rm", "apng",
+    "mts", "m2ts", "mxf", "mpg", "mpeg", "vob", "wmv", "wtv", // Legacy
+    "asf", "rm", "divx", "apng",
 ];
 pub const VIDEO_CODECS: &[&str] = &["h264", "h265", "vp9"];
 
@@ -339,8 +355,9 @@ fn video_codec_override(output_format: &str) -> Option<&'static str> {
         "gif" => Some("gif"),
         "apng" => Some("apng"),
         "ogv" => Some("libtheora"),
-        "mpg" => Some("mpeg2video"),
-        "vob" => Some("mpeg2video"),
+        "webp" => Some("libwebp_anim"),
+        "mpg" | "mpeg" | "vob" | "wtv" => Some("mpeg2video"),
+        "divx" => Some("mpeg4"),
         "wmv" | "asf" => Some("wmv2"), // may fail if FFmpeg not built with wmv2
         "rm" => Some("rv20"),          // may fail if FFmpeg not built with rv20
         _ => None,
@@ -352,13 +369,13 @@ fn audio_codec_for_video_container(output_format: &str) -> &'static str {
     match output_format {
         "webm" => "libopus",
         "ogv" => "libvorbis",
-        "avi" | "flv" => "libmp3lame",
+        "avi" | "flv" | "divx" => "libmp3lame",
         "vob" => "ac3",
         "wmv" | "asf" => "wmav2", // may fail
         "rm" => "ac3",
         "mxf" => "pcm_s16le",
-        "mpg" => "mp2",
-        "gif" | "apng" => "", // no audio stream
+        "mpg" | "mpeg" | "wtv" => "mp2",
+        "gif" | "apng" | "webp" => "", // no audio stream
         _ => "aac",
     }
 }
@@ -564,6 +581,11 @@ fn image_args(
     if !filters.is_empty() {
         args.push("-vf".to_string());
         args.push(filters.join(","));
+    }
+
+    // An animated source would need one file per frame.
+    if !matches!(output_format, "avif" | "webp" | "gif") {
+        args.extend(["-frames:v", "1"].map(String::from));
     }
 
     let quality = u32::from(quality.unwrap_or(85).min(100));
@@ -869,6 +891,7 @@ mod video_tests {
                 "gray.png",
                 "-f lavfi -i testsrc2=s=300x200,format=gray -frames:v 1",
             ),
+            source("animated.gif", "-f lavfi -i testsrc2=s=300x200:d=0.2"),
         ];
 
         let mut failures = Vec::new();
@@ -881,7 +904,12 @@ mod video_tests {
             let output = dir.path().join(format!("out.{}", format));
             let mut args = vec!["-i".to_string(), input.to_string_lossy().into_owned()];
             args.extend(options);
-            let out = run(&args, &output);
+            let mut out = run(&args, &output);
+            if out.status.success() {
+                // Read it back: some encoders write files that nothing can open.
+                let args = ["-i", output.to_str().unwrap(), "-frames:v", "1", "-f", "null"];
+                out = run(&args.map(String::from), &PathBuf::from("-"));
+            }
             if !out.status.success() {
                 let name = input.file_name().unwrap().to_string_lossy();
                 let error = String::from_utf8_lossy(&out.stderr);
@@ -902,7 +930,7 @@ mod video_tests {
             let codecs: &[&str] = match *format {
                 "webm" => &["vp9"],
                 "mkv" => &["h264", "h265", "vp9"],
-                "mp4" | "mov" | "ts" | "mts" => &["h264", "h265"],
+                "mp4" | "mov" | "ts" | "mts" | "m2ts" => &["h264", "h265"],
                 _ => &["h264"],
             };
             for video in &videos {

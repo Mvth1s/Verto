@@ -5,35 +5,45 @@ import { getVersion } from '@tauri-apps/api/app'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
-import { fileName, useConversionStore } from './stores/conversion'
+import {
+  AUDIO_LOSSLESS_FORMATS,
+  fileName,
+  outputExtension,
+  supportedExtensions,
+  useConversionStore,
+} from './stores/conversion'
 import { useSettingsStore } from './stores/settings'
 import { type Locale } from './i18n'
 
 type Category = 'images' | 'documents' | 'audio' | 'video' | 'history'
-
-const IMAGE_FORMATS = ['webp', 'jpeg', 'png', 'avif', 'bmp', 'tiff', 'gif', 'ico']
 
 interface FormatGroup {
   label: string
   formats: string[]
 }
 
+const IMAGE_FORMAT_GROUPS: FormatGroup[] = [
+  { label: 'Common', formats: ['webp', 'jpeg', 'png', 'avif', 'bmp', 'tiff', 'gif', 'ico'] },
+  { label: 'Photo & Film', formats: ['jp2', 'jls', 'tga', 'exr', 'dpx', 'sgi'] },
+  { label: 'Legacy', formats: ['pcx', 'ppm', 'pgm', 'pbm', 'pam', 'xbm'] },
+]
 const AUDIO_FORMAT_GROUPS: FormatGroup[] = [
   {
     label: 'Lossy',
-    formats: ['mp3', 'aac', 'm4a', 'opus', 'ogg', 'wma', 'spx', 'amr', 'gsm', 'mp2'],
+    formats: ['mp3', 'aac', 'm4a', 'opus', 'ogg', 'oga', 'weba', 'wma', 'spx', 'mp2'],
   },
   {
     label: 'Lossless',
-    formats: ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au'],
+    formats: ['flac', 'wav', 'w64', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au', 'voc'],
   },
-  { label: 'Broadcast', formats: ['ac3', 'eac3', 'mka'] },
+  { label: 'Books & Phones', formats: ['m4b', 'm4r', 'amr', 'gsm', 'ra'] },
+  { label: 'Broadcast', formats: ['ac3', 'eac3', 'dts', 'thd', 'mka'] },
 ]
 const DOCUMENT_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Core', formats: ['html', 'pdf', 'docx', 'md', 'odt', 'epub', 'rst'] },
-  { label: 'Text & Markup', formats: ['txt', 'tex', 'adoc', 'org', 'rtf'] },
+  { label: 'Text & Markup', formats: ['txt', 'tex', 'typ', 'adoc', 'org', 'rtf'] },
   { label: 'Presentations', formats: ['pptx', 's5', 'slidy', 'slideous', 'revealjs'] },
-  { label: 'Data', formats: ['ipynb', 'docbook', 'json', 'xml'] },
+  { label: 'Data', formats: ['ipynb', 'docbook', 'json', 'xml', 'opml'] },
   {
     label: 'Wiki & Other',
     formats: [
@@ -49,15 +59,21 @@ const DOCUMENT_FORMAT_GROUPS: FormatGroup[] = [
       'jira',
       'markua',
       'zimwiki',
+      'xwiki',
+      'dj',
+      'texi',
     ],
   },
 ]
 const VIDEO_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Modern', formats: ['mp4', 'mkv', 'mov', 'webm'] },
-  { label: 'Common', formats: ['avi', 'm4v', 'ogv', 'gif', 'ts', 'flv'] },
+  { label: 'Common', formats: ['avi', 'm4v', 'ogv', 'gif', 'webp', 'ts', 'flv'] },
   { label: 'Mobile', formats: ['3gp', 'f4v', '3g2'] },
-  { label: 'Broadcast & Pro', formats: ['mts', 'mxf', 'mpg', 'vob', 'wmv'] },
-  { label: 'Legacy', formats: ['asf', 'rm', 'apng'] },
+  {
+    label: 'Broadcast & Pro',
+    formats: ['mts', 'm2ts', 'mxf', 'mpg', 'mpeg', 'vob', 'wmv', 'wtv'],
+  },
+  { label: 'Legacy', formats: ['asf', 'rm', 'divx', 'apng'] },
 ]
 
 const VIDEO_CODECS_FOR_FORMAT: Record<string, string[]> = {
@@ -73,12 +89,24 @@ const VIDEO_CODECS_FOR_FORMAT: Record<string, string[]> = {
   '3gp': ['h264'],
   '3g2': ['h264'],
   mts: ['h264', 'h265'],
+  m2ts: ['h264', 'h265'],
   mxf: ['h264'],
 }
 // Formats using a fixed encoder — codec selector is hidden for these
-const VIDEO_FIXED_CODEC_FORMATS = new Set(['gif', 'apng', 'ogv', 'mpg', 'vob', 'wmv', 'asf', 'rm'])
-
-const AUDIO_LOSSLESS_FORMATS = ['flac', 'wav', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au']
+const VIDEO_FIXED_CODEC_FORMATS = new Set([
+  'gif',
+  'webp',
+  'apng',
+  'ogv',
+  'mpg',
+  'mpeg',
+  'vob',
+  'wmv',
+  'wtv',
+  'asf',
+  'rm',
+  'divx',
+])
 
 const { t, locale: i18nLocale } = useI18n()
 const activeCategory = ref<Category>('images')
@@ -140,13 +168,11 @@ const categoryName = computed(() => {
   return t('nav.video')
 })
 
-const activeFormats = computed(() => IMAGE_FORMATS)
-
-const activeFormatGroups = computed((): FormatGroup[] | null => {
+const activeFormatGroups = computed((): FormatGroup[] => {
   if (activeCategory.value === 'audio') return AUDIO_FORMAT_GROUPS
   if (activeCategory.value === 'video') return VIDEO_FORMAT_GROUPS
   if (activeCategory.value === 'documents') return DOCUMENT_FORMAT_GROUPS
-  return null
+  return IMAGE_FORMAT_GROUPS
 })
 
 const activeFileCategory = computed(() => {
@@ -191,7 +217,7 @@ const queueSummary = computed(() => {
 
 watch(activeCategory, (cat) => {
   selectedFileId.value = null
-  if (cat === 'images') settings.outputFormat = IMAGE_FORMATS[0]
+  if (cat === 'images') settings.outputFormat = IMAGE_FORMAT_GROUPS[0].formats[0]
   else if (cat === 'documents') settings.outputFormat = DOCUMENT_FORMAT_GROUPS[0].formats[0]
   else if (cat === 'audio') settings.outputFormat = AUDIO_FORMAT_GROUPS[0].formats[0]
   else if (cat !== 'history') settings.outputFormat = VIDEO_FORMAT_GROUPS[0].formats[0]
@@ -239,102 +265,8 @@ function isLikelyDirectory(path: string): boolean {
 }
 
 async function openFilePicker() {
-  let filters: { name: string; extensions: string[] }[]
-  if (activeCategory.value === 'images') {
-    filters = [
-      {
-        name: 'Images',
-        extensions: [
-          'jpg',
-          'jpeg',
-          'png',
-          'webp',
-          'bmp',
-          'tiff',
-          'tif',
-          'gif',
-          'avif',
-          'heic',
-          'heif',
-          'ico',
-          'psd',
-          'dds',
-          'exr',
-          'qoi',
-        ],
-      },
-    ]
-  } else if (activeCategory.value === 'documents') {
-    filters = [
-      {
-        name: 'Documents',
-        extensions: [
-          'md',
-          'markdown',
-          'docx',
-          'html',
-          'htm',
-          'rst',
-          'odt',
-          'epub',
-          'tex',
-          'org',
-          'txt',
-          'csv',
-          'wiki',
-        ],
-      },
-    ]
-  } else if (activeCategory.value === 'audio') {
-    filters = [
-      {
-        name: 'Audio',
-        extensions: [
-          'mp3',
-          'flac',
-          'ogg',
-          'wav',
-          'aac',
-          'm4a',
-          'opus',
-          'wma',
-          'amr',
-          'ape',
-          'wv',
-          'mka',
-          'aiff',
-          'aif',
-          'caf',
-        ],
-      },
-    ]
-  } else {
-    filters = [
-      {
-        name: 'Video',
-        extensions: [
-          'mp4',
-          'mkv',
-          'webm',
-          'mov',
-          'avi',
-          'flv',
-          'wmv',
-          'm4v',
-          'ts',
-          'mts',
-          'm2ts',
-          'vob',
-          '3gp',
-          'ogv',
-          'rm',
-          'rmvb',
-          'divx',
-          'f4v',
-        ],
-      },
-    ]
-  }
+  const category = activeFileCategory.value
+  const filters = [{ name: categoryName.value, extensions: supportedExtensions(category) }]
   const selected = await open({ multiple: true, filters })
   if (!selected) return
   const paths = Array.isArray(selected) ? selected : [selected]
@@ -919,7 +851,9 @@ onUnmounted(() => {
               <span>{{ file.name }}</span>
               <span class="arrow" aria-hidden="true">→</span>
               <span class="to"
-                >{{ file.name.replace(/\.[^/.]+$/, '') }}.{{ settings.outputFormat }}</span
+                >{{ file.name.replace(/\.[^/.]+$/, '') }}.{{
+                  outputExtension(settings.outputFormat)
+                }}</span
               >
             </div>
             <div
@@ -1003,18 +937,11 @@ onUnmounted(() => {
           class="select"
           :aria-describedby="settings.outputFormat === 'pdf' ? 'format-hint' : undefined"
         >
-          <template v-if="activeFormatGroups">
-            <optgroup v-for="group in activeFormatGroups" :key="group.label" :label="group.label">
-              <option v-for="fmt in group.formats" :key="fmt" :value="fmt">
-                {{ fmt.toUpperCase() }}
-              </option>
-            </optgroup>
-          </template>
-          <template v-else>
-            <option v-for="fmt in activeFormats" :key="fmt" :value="fmt">
+          <optgroup v-for="group in activeFormatGroups" :key="group.label" :label="group.label">
+            <option v-for="fmt in group.formats" :key="fmt" :value="fmt">
               {{ fmt.toUpperCase() }}
             </option>
-          </template>
+          </optgroup>
         </select>
         <div v-if="settings.outputFormat === 'pdf'" id="format-hint" class="field-hint">
           {{ t('settings.pdf_needs_latex') }}

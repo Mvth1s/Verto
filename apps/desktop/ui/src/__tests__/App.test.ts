@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import App from '../App.vue'
+import { open } from '@tauri-apps/plugin-dialog'
 import en from '../i18n/en.json'
 import fr from '../i18n/fr.json'
 
@@ -167,6 +168,23 @@ describe('App — output formats', () => {
     expect(wrapper.find('#format-hint').text()).toContain('LaTeX')
     await wrapper.find('#format-select').setValue('docx')
     expect(wrapper.find('#format-hint').exists()).toBe(false)
+  })
+})
+
+describe('App — file picker', () => {
+  it.each([
+    ['Images', ['heic', 'jp2', 'tga']],
+    ['Documents', ['docx', 'rtf', 'ipynb', 'typ']],
+    ['Audio', ['mp3', 'dts', 'ac3', 'm4b']],
+    ['Video', ['mp4', 'mpg', 'm2ts', 'gif']],
+  ])('offers the files that %s accepts', async (category, extensions) => {
+    vi.mocked(open).mockClear()
+    const wrapper = mountApp()
+    const nav = wrapper.findAll('.nav-item').find((el) => el.text().includes(category))
+    await nav!.trigger('click')
+    await wrapper.find('.dropzone').trigger('click')
+    const filters = vi.mocked(open).mock.calls[0][0]!.filters!
+    expect(filters[0].extensions).toEqual(expect.arrayContaining(extensions))
   })
 })
 
