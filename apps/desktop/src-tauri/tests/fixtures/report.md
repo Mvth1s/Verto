@@ -14,6 +14,8 @@ abstract: Un document qui utilise un peu de tout.
 Du texte **gras**, *italique*, ~~barré~~, H~2~O, x^2^, `code` et un [lien](https://example.org).
 Une note[^1], un symbole # et un $ seul, 100 % et une adresse zoe@example.org.
 
+Merci à @zoe, voir aussi [une partie absente](#absente).
+
 [^1]: Le texte de la note.
 
 > Une citation,
@@ -44,6 +46,8 @@ Terme
 ![La légende](picture.png)
 
 ![](picture.png){width=50%} et une image dans le texte.
+
+![Un format que Typst ne lit pas](picture.bmp)
 
 ```js
 let a = "1" // commentaire
