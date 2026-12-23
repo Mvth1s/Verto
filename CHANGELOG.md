@@ -5,6 +5,13 @@ All notable changes to Verto are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+# [1.12.0](https://github.com/Mvth1s/Verto/compare/v1.11.5...v1.12.0) (2026-12-23)
+
+
+### Features
+
+* ajoute des formats et corrige ceux qui échouent ([#93](https://github.com/Mvth1s/Verto/issues/93)) ([4d04b38](https://github.com/Mvth1s/Verto/commit/4d04b385a09b1b7e69570959eeef59bb3c61c981)), closes [#76](https://github.com/Mvth1s/Verto/issues/76)
+
 ## [1.11.5](https://github.com/Mvth1s/Verto/compare/v1.11.4...v1.11.5) (2026-12-23)
 
 

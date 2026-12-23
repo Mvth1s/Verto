@@ -1,6 +1,6 @@
 [package]
 name = "verto"
-version = "1.11.5"
+version = "1.12.0"
 description = "Verto — convertisseur de fichiers local"
 authors = ["Mvth1s"]
 edition = "2021"
