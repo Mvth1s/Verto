@@ -39,9 +39,12 @@ pub async fn convert_image(
     let is_svg = input
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    let mut size = (resize_width, resize_height);
     let drawing = if is_svg {
-        let size = (resize_width, resize_height);
-        Some(draw_svg(&app, &input_path, &output_format, size).await?)
+        let dir = draw_svg(&app, &input_path, &output_format, size).await?;
+        // Already drawn at the requested size.
+        size = (None, None);
+        Some(dir)
     } else {
         None
     };
@@ -50,7 +53,7 @@ pub async fn convert_image(
         None => input_path,
     };
 
-    let resize = match (resize_width, resize_height) {
+    let resize = match size {
         (Some(w), Some(h)) => Some((w, h)),
         (Some(w), None) => Some((w, u32::MAX)),
         (None, Some(h)) => Some((u32::MAX, h)),
@@ -67,7 +70,7 @@ pub async fn convert_image(
     let (output_path, output_size) = match native {
         Ok(result) => (result.output_path, result.output_size),
         Err(_) => {
-            let resize = match (resize_width, resize_height) {
+            let resize = match size {
                 (None, None) => None,
                 pair => Some(pair),
             };

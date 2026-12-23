@@ -73,6 +73,7 @@ fn pandoc_args(
         // Typst only reads pictures from the folder it runs in.
         args.push("--extract-media=.".to_string());
         // Pandoc's defaults are US Letter and no font at all, which Typst refuses.
+        // shortcut: these win over a document's own header, use --metadata-file if someone minds.
         args.extend(["-V", "papersize=a4"].map(String::from));
         args.extend(["-V", "mainfont=Libertinus Serif"].map(String::from));
     }
@@ -257,12 +258,7 @@ mod tests {
         let typst = installed_copy(work_dir.path());
         std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
         let input = dir.path().join("note.md");
-        std::fs::write(
-            &input,
-            "---\ntitle: Été\nauthor: Zoé\n---\n\n# Title\n\n![picture](picture.png)\n\n\
-             | a | b |\n|---|--:|\n| 1 | 2 |\n\n```js\nlet a = 1\n```\n\n$$x^2$$\n\nNote[^1]\n\n[^1]: Here.\n",
-        )
-        .unwrap();
+        std::fs::copy(fixture("report.md"), &input).unwrap();
         let convert = |input: &std::path::Path, format: &str| {
             let output = dir.path().join(format!("note.{}", format));
             let args = pandoc_args(
