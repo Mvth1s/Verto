@@ -5,6 +5,13 @@ All notable changes to Verto are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [1.11.3](https://github.com/Mvth1s/Verto/compare/v1.11.2...v1.11.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* n'écrase plus les fichiers et répare les chemins Windows ([#82](https://github.com/Mvth1s/Verto/issues/82)) ([b54e0dc](https://github.com/Mvth1s/Verto/commit/b54e0dca5011d0a464de4597cb86df370a9ae9aa)), closes [#73](https://github.com/Mvth1s/Verto/issues/73) [#74](https://github.com/Mvth1s/Verto/issues/74) [#77](https://github.com/Mvth1s/Verto/issues/77) [#78](https://github.com/Mvth1s/Verto/issues/78) [#75](https://github.com/Mvth1s/Verto/issues/75) [#76](https://github.com/Mvth1s/Verto/issues/76) [#79](https://github.com/Mvth1s/Verto/issues/79) [#80](https://github.com/Mvth1s/Verto/issues/80) [#81](https://github.com/Mvth1s/Verto/issues/81)
+
 ## [1.11.2](https://github.com/Mvth1s/Verto/compare/v1.11.1...v1.11.2) (2026-10-29)
 
 
