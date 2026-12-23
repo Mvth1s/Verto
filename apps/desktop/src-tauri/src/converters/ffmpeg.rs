@@ -117,7 +117,7 @@ const ALLOWED_FORMATS: &[&str] = &[
     // Lossy legacy (may fail if FFmpeg not built with these codecs)
     "wma", "amr", "gsm", "mp2", "ra", // Lossless
     "flac", "wav", "w64", "aiff", "aif", "wv", "tta", "caf", "au", "voc", // Broadcast
-    "ac3", "eac3", "dts", "thd", "mka",
+    "ac3", "eac3", "dts", "mka",
 ];
 
 /// Explicit audio codec for pure audio output.
@@ -146,7 +146,6 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
         "ac3" => Ok("ac3"),
         "eac3" => Ok("eac3"),
         "dts" => Ok("dca"),
-        "thd" => Ok("truehd"),
         "mp2" => Ok("mp2"),
         other => Err(format!("Unsupported audio format: {}", other)),
     }
@@ -161,8 +160,8 @@ fn audio_args(output_format: &str, bitrate: Option<u32>) -> Result<Vec<String>, 
     }
     if let Some(br) = bitrate {
         match output_format {
-            // Lossless, or a single bitrate.
-            "gsm" | "dts" | "thd" => {}
+            // A single bitrate.
+            "gsm" | "dts" => {}
             // Vorbis refuses bitrates that do not suit the source, but takes any quality (0-10).
             "ogg" | "oga" => args.extend(["-q:a".to_string(), (br / 32).min(9).to_string()]),
             // Opus stops at 256 kbps per channel.
@@ -181,7 +180,6 @@ fn audio_filter(output_format: &str) -> Option<&'static str> {
         "wma" => Some("aformat=sample_rates=48000|44100|22050|8000:channel_layouts=stereo|mono"),
         "mp2" => Some("aformat=sample_rates=48000|44100|32000:channel_layouts=stereo"),
         "dts" => Some("aformat=sample_rates=48000|44100:channel_layouts=stereo|5.1(side)"),
-        "thd" => Some("aformat=sample_rates=48000|96000:channel_layouts=stereo|5.1"),
         "voc" => Some("aformat=channel_layouts=stereo|mono"),
         _ => None,
     }
@@ -194,9 +192,8 @@ fn extra_args(output_format: &str) -> &'static [&'static str] {
         "m4r" => &["-f", "ipod"],
         "weba" => &["-f", "webm"],
         "divx" => &["-f", "avi", "-vtag", "DIVX"],
-        // Encoders FFmpeg calls experimental. DTS needs a high bitrate for 5.1.
+        // An encoder FFmpeg calls experimental, which needs a high bitrate for 5.1.
         "dts" => &["-strict", "-2", "-b:a", "768k"],
-        "thd" => &["-strict", "-2"],
         // Loop like a GIF.
         "webp" => &["-loop", "0"],
         // Only 48 kHz audio, and only broadcast frame rates unless told otherwise.
@@ -608,6 +605,8 @@ fn image_args(
         // These encoders refuse gray pictures.
         "avif" => args.extend(["-pix_fmt", "yuv420p"].map(String::from)),
         "ico" => args.extend(["-pix_fmt", "bgra"].map(String::from)),
+        // JPEG-LS has no transparency.
+        "jls" => args.extend(["-pix_fmt", "rgb24"].map(String::from)),
         _ => {}
     }
     args
@@ -911,8 +910,9 @@ mod video_tests {
             let mut args = vec!["-i".to_string(), input.to_string_lossy().into_owned()];
             args.extend(options);
             let mut out = run(&args, &output);
-            if out.status.success() {
-                // Read it back: some encoders write files that nothing can open.
+            // Read it back: some encoders write files that nothing can open. FFmpeg 4.4 on Linux
+            // writes animated WebP but cannot read it.
+            if out.status.success() && !(cfg!(target_os = "linux") && format == "webp") {
                 let args = [
                     "-i",
                     output.to_str().unwrap(),

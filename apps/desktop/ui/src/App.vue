@@ -37,7 +37,7 @@ const AUDIO_FORMAT_GROUPS: FormatGroup[] = [
     formats: ['flac', 'wav', 'w64', 'aiff', 'aif', 'wv', 'tta', 'caf', 'au', 'voc'],
   },
   { label: 'Books & Phones', formats: ['m4b', 'm4r', 'amr', 'gsm', 'ra'] },
-  { label: 'Broadcast', formats: ['ac3', 'eac3', 'dts', 'thd', 'mka'] },
+  { label: 'Broadcast', formats: ['ac3', 'eac3', 'dts', 'mka'] },
 ]
 const DOCUMENT_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Core', formats: ['html', 'pdf', 'docx', 'md', 'odt', 'epub', 'rst'] },

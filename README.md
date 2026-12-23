@@ -27,7 +27,7 @@ It was born out of a simple frustration: never remembering the right `ffmpeg` or
 |-----------|----------------------------------------------------------------------------------------------|---------------------------------------------|---------------------|
 | Images    | JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF, HEIC/HEIF, ICO, PSD, DDS, EXR, QOI, JP2, TGA and more                 | JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF, ICO, JP2, TGA, EXR, DPX, PCX, PPM and more | `image` crate + FFmpeg sidecar |
 | Documents | MD, DOCX, HTML, RST, ODT, EPUB, TEX, TYP, ORG, TXT, RTF, IPYNB, FB2, OPML, CSV, WIKI and more                          | HTML, PDF, DOCX, MD, RST, ODT, EPUB, TXT, TEX, TYP, ADOC, ORG, RTF, PPTX, IPYNB, DOCBOOK, JSON, XML, WIKI, FB2, REVEALJS and more | Pandoc sidecar |
-| Audio     | MP3, FLAC, OGG, WAV, AAC, M4A, OPUS, WMA, AMR, APE, WV, MKA, AIFF, CAF, AC3, DTS, M4B and more           | MP3, AAC, M4A, OPUS, OGG, FLAC, WAV, AIFF, WV, TTA, CAF, AU, AC3, EAC3, DTS, THD, MKA, WMA, MP2, M4B, M4R and more | FFmpeg sidecar |
+| Audio     | MP3, FLAC, OGG, WAV, AAC, M4A, OPUS, WMA, AMR, APE, WV, MKA, AIFF, CAF, AC3, DTS, M4B and more           | MP3, AAC, M4A, OPUS, OGG, FLAC, WAV, AIFF, WV, TTA, CAF, AU, AC3, EAC3, DTS, MKA, WMA, MP2, M4B, M4R and more | FFmpeg sidecar |
 | Video     | MP4, MKV, WebM, MOV, AVI, FLV, WMV, TS, MTS, VOB, 3GP, OGV, RM, DIVX, F4V, MPG, MXF, GIF and more       | MP4, MKV, MOV, WebM, AVI, M4V, OGV, GIF, TS, FLV, 3GP, MPG, M2TS, WMV, WTV, MXF, DIVX, WebP, APNG and more | FFmpeg sidecar |
 
 ## Features

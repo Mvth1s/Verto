@@ -217,7 +217,6 @@ export const AUDIO_LOSSLESS_FORMATS = [
   'caf',
   'au',
   'voc',
-  'thd',
 ]
 
 /** Web slides are pages: any other extension would not open in a browser. */
