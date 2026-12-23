@@ -5,6 +5,13 @@ All notable changes to Verto are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+# [1.13.0](https://github.com/Mvth1s/Verto/compare/v1.12.0...v1.13.0) (2026-12-23)
+
+
+### Features
+
+* crée les PDF sans LaTeX et convertit les SVG ([#94](https://github.com/Mvth1s/Verto/issues/94)) ([b039db7](https://github.com/Mvth1s/Verto/commit/b039db7864c779a36968da548b1711f69568c773)), closes [#76](https://github.com/Mvth1s/Verto/issues/76)
+
 # [1.12.0](https://github.com/Mvth1s/Verto/compare/v1.11.5...v1.12.0) (2026-12-23)
 
 
