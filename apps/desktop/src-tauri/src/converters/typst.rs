@@ -20,12 +20,7 @@ const DRAW_ARGS: [&str; 5] = ["compile", "--ppi", "72", "page.typ", "out.png"];
 
 /// Writes into `dir` a page that is exactly the drawing, at the requested size if there is one.
 /// Enlarging the finished picture instead would make it blurry.
-fn prepare(
-    dir: &Path,
-    input_path: &str,
-    output_format: &str,
-    size: Size,
-) -> std::io::Result<()> {
+fn prepare(dir: &Path, input_path: &str, output_format: &str, size: Size) -> std::io::Result<()> {
     let fill = if super::ffmpeg::OPAQUE_FORMATS.contains(&output_format) {
         "white"
     } else {
