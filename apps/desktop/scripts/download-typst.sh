@@ -9,7 +9,11 @@ mkdir -p "$BINARIES_DIR"
 
 EXE=""
 EXT="tar.xz"
-case "$TARGET" in *windows*) EXE=".exe" EXT="zip" ;; esac
+TAR="tar"
+case "$TARGET" in
+    # Git Bash n'a pas unzip, mais le tar de Windows ouvre les zip.
+    *windows*) EXE=".exe" EXT="zip" TAR="$SYSTEMROOT/System32/tar.exe" ;;
+esac
 
 DEST="$BINARIES_DIR/typst-$TARGET$EXE"
 if [ -s "$DEST" ]; then
@@ -23,11 +27,7 @@ URL="https://github.com/typst/typst/releases/download/v$TYPST_VERSION/$NAME.$EXT
 TMP=$(mktemp -d)
 echo "Téléchargement de $URL..."
 curl -sSfL --retry 3 "$URL" -o "$TMP/typst.$EXT"
-if [ "$EXT" = "zip" ]; then
-    unzip -q "$TMP/typst.$EXT" -d "$TMP"
-else
-    tar -xJf "$TMP/typst.$EXT" -C "$TMP"
-fi
+"$TAR" -xf "$TMP/typst.$EXT" -C "$TMP"
 cp "$TMP/$NAME/typst$EXE" "$DEST"
 chmod +x "$DEST"
 rm -rf "$TMP"

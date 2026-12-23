@@ -11,6 +11,7 @@ You handle everything in `apps/desktop/src/` (Rust). You write Tauri commands, c
 - `image` crate — native image conversion (no FFmpeg dependency for basic formats)
 - FFmpeg sidecar — audio, video, and advanced image conversion
 - Pandoc sidecar — document conversion
+- Typst sidecar — PDF engine for Pandoc, SVG drawing
 - `serde` / `serde_json` — serialization
 - `tokio` — async runtime
 
@@ -30,7 +31,8 @@ apps/desktop/src/
     ├── mod.rs
     ├── image.rs         # Wrapper around `image` crate + FFmpeg
     ├── ffmpeg.rs        # FFmpeg sidecar execution helper
-    └── pandoc.rs        # Pandoc sidecar execution helper
+    ├── pandoc.rs        # Pandoc sidecar execution helper
+    └── typst.rs         # Typst sidecar: PDF engine path, SVG drawing
 ```
 
 ## Tauri command pattern

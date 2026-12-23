@@ -30,7 +30,7 @@
     "section_title": "Tout ce qu'il vous faut. Rien de plus.",
     "section_sub": "Un seul binaire. Quatre types de fichiers. Zéro requête réseau. Verto fait une chose : convertir des fichiers. Rien d'autre.",
     "images_title": "Images",
-    "images_desc": "JPEG, PNG, WebP, AVIF, BMP, TIFF, GIF, ICO, JPEG 2000, TGA, EXR et plus. Qualité, redimensionnement et préréglages. HEIC/HEIF accepté en entrée.",
+    "images_desc": "JPEG, PNG, WebP, AVIF, BMP, TIFF, GIF, ICO, JPEG 2000, TGA, EXR et plus. Qualité, redimensionnement et préréglages. HEIC/HEIF et SVG acceptés en entrée.",
     "documents_title": "Documents",
     "documents_desc": "Markdown, DOCX, HTML, PDF, ODT, EPUB, LaTeX, Typst, Org, texte brut. Propulsé par Pandoc, sans cloud.",
     "audio_title": "Audio",
@@ -103,7 +103,7 @@
     "items": [
       {
         "q": "Verto fonctionne-t-il hors ligne ?",
-        "a": "Oui. Chaque conversion s'exécute sur votre ordinateur avec des moteurs intégrés à l'application (FFmpeg, Pandoc et une bibliothèque d'images Rust). La seule requête réseau est une vérification des nouvelles versions sur GitHub au lancement."
+        "a": "Oui. Chaque conversion s'exécute sur votre ordinateur avec des moteurs intégrés à l'application (FFmpeg, Pandoc, Typst et une bibliothèque d'images Rust). La seule requête réseau est une vérification des nouvelles versions sur GitHub au lancement."
       },
       {
         "q": "Mes fichiers quittent-ils mon ordinateur ?",
@@ -111,7 +111,7 @@
       },
       {
         "q": "Quels formats de fichiers sont pris en charge ?",
-        "a": "Images (JPEG, PNG, WebP, AVIF, GIF, TIFF, ICO, HEIC en entrée), documents (Markdown, DOCX, HTML, ODT, EPUB, LaTeX, PDF en sortie), audio (MP3, FLAC, WAV, OGG, AAC, Opus) et vidéo (MP4, MKV, WebM, MOV, AVI), entre autres."
+        "a": "Images (JPEG, PNG, WebP, AVIF, GIF, TIFF, ICO, HEIC et SVG en entrée), documents (Markdown, DOCX, HTML, ODT, EPUB, LaTeX, PDF en sortie), audio (MP3, FLAC, WAV, OGG, AAC, Opus) et vidéo (MP4, MKV, WebM, MOV, AVI), entre autres."
       },
       {
         "q": "Quels systèmes d'exploitation sont pris en charge ?",

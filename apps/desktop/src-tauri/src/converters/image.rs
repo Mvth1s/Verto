@@ -5,7 +5,6 @@ use std::path::Path;
 #[derive(Debug)]
 pub struct ConversionResult {
     pub output_path: String,
-    pub input_size: u64,
     pub output_size: u64,
 }
 
@@ -38,10 +37,6 @@ pub fn convert(
                 .into_owned()
         }
     };
-
-    let input_size = std::fs::metadata(input_path)
-        .map_err(|e| e.to_string())?
-        .len();
 
     let open_error = |e: image::ImageError| format!("Failed to open image: {}", e);
     let mut decoder = ImageReader::open(input)
@@ -102,7 +97,6 @@ pub fn convert(
 
     Ok(ConversionResult {
         output_path: out_path,
-        input_size,
         output_size,
     })
 }

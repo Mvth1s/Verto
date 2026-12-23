@@ -25,8 +25,8 @@ You will receive a response within 72 hours. If the issue is confirmed, a patch 
 
 Verto is a local-only desktop application. It does not communicate with any remote server. The main attack surfaces are:
 
-- Malicious input files triggering vulnerabilities in FFmpeg, Pandoc, or the Rust `image` crate
+- Malicious input files triggering vulnerabilities in FFmpeg, Pandoc, Typst, or the Rust `image` crate
 - Arbitrary file write via path traversal in output path handling
-- Binary sidecar integrity (FFmpeg/Pandoc bundled binaries)
+- Binary sidecar integrity (FFmpeg/Pandoc/Typst bundled binaries)
 
 Out of scope: social engineering, physical access.

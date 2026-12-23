@@ -24,7 +24,7 @@ Tauri IPC bridge
 Rust command (src/commands/*.rs)
      │
      ├── Native: image crate (basic image formats, no deps)
-     └── Sidecar: FFmpeg / Pandoc (advanced formats)
+     └── Sidecar: FFmpeg / Pandoc / Typst (advanced formats)
      │
      ├── Result<ConversionResult, String> → back to Vue (at completion)
      └── app.emit("conversion-progress", { id, percent }) → Vue (during conversion)
@@ -63,6 +63,7 @@ The Vue store registers a global listener with `listen('conversion-progress', ..
 | JPEG, PNG, WebP, BMP, TIFF, GIF | `image` Rust crate | Fast, no sidecar needed |
 | AVIF | FFmpeg sidecar | Complex codec, library too large to compile |
 | PDF ↔ DOCX, MD ↔ HTML, MD ↔ PDF, RST, ODT, EPUB | Pandoc sidecar | Industry standard, comprehensive |
+| PDF output, SVG input | Typst sidecar | One small binary, no LaTeX to install |
 | Audio: MP3, FLAC, OGG, WAV, AAC | FFmpeg sidecar | Universal |
 | Video: MP4, MKV, WebM, MOV (H.264, H.265, VP9) | FFmpeg sidecar | Universal |
 
@@ -81,11 +82,12 @@ The Vue store registers a global listener with `listen('conversion-progress', ..
 
 ### Sidecar bundling
 
-FFmpeg and Pandoc binaries are bundled as Tauri sidecars: included in the installer, extracted to a temp/app directory on first launch. The user has no system dependency to install.
+FFmpeg, Pandoc and Typst binaries are bundled as Tauri sidecars: included in the installer, extracted to a temp/app directory on first launch. The user has no system dependency to install.
 
 Binary sizes (approximate, stripped):
 - FFmpeg: ~50 MB (per platform)
 - Pandoc: ~25 MB (per platform)
+- Typst: ~20 MB (per platform)
 
 ---
 
