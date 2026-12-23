@@ -5,6 +5,13 @@ All notable changes to Verto are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [1.11.5](https://github.com/Mvth1s/Verto/compare/v1.11.4...v1.11.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* retire le H.265 où il échoue et signale que le PDF demande LaTeX ([#92](https://github.com/Mvth1s/Verto/issues/92)) ([a979723](https://github.com/Mvth1s/Verto/commit/a979723337c36bcb66dd67be4ffaf62920b4031e)), closes [#76](https://github.com/Mvth1s/Verto/issues/76)
+
 ## [1.11.4](https://github.com/Mvth1s/Verto/compare/v1.11.3...v1.11.4) (2026-12-23)
 
 
