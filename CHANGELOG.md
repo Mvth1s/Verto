@@ -5,6 +5,13 @@ All notable changes to Verto are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
+## [1.13.1](https://github.com/Mvth1s/Verto/compare/v1.13.0...v1.13.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* ne coupe plus les longs tableaux en PDF ([#95](https://github.com/Mvth1s/Verto/issues/95)) ([7f222a0](https://github.com/Mvth1s/Verto/commit/7f222a0844b6edd112c8b6698b8b30e4f6d6bdcb)), closes [#76](https://github.com/Mvth1s/Verto/issues/76)
+
 # [1.13.0](https://github.com/Mvth1s/Verto/compare/v1.12.0...v1.13.0) (2026-12-23)
 
 
