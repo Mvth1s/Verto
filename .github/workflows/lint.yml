@@ -66,6 +66,10 @@ jobs:
       - name: Download FFmpeg sidecar
         run: bash apps/desktop/scripts/download-ffmpeg.sh
 
+      - name: Download Typst sidecar
+        shell: bash
+        run: bash apps/desktop/scripts/download-typst.sh
+
       - name: Clippy
         run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
 

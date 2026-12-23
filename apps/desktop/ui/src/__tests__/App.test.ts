@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import App from '../App.vue'
@@ -22,6 +22,9 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 vi.mock('@tauri-apps/plugin-dialog', () => ({
   open: vi.fn().mockResolvedValue(null),
 }))
+
+// Otherwise every app mounted so far would answer the keyboard.
+enableAutoUnmount(afterEach)
 
 function buildI18n() {
   return createI18n({ legacy: false, locale: 'en', messages: { en, fr } })
@@ -163,17 +166,48 @@ describe('App — output formats', () => {
     expect(codecs).toEqual(['h264'])
   })
 
-  it('says that PDF needs LaTeX, and only for PDF', async () => {
+  it('offers PDF without asking for anything else to be installed', async () => {
     const wrapper = await choose('Documents', 'pdf')
-    expect(wrapper.find('#format-hint').text()).toContain('LaTeX')
-    await wrapper.find('#format-select').setValue('docx')
     expect(wrapper.find('#format-hint').exists()).toBe(false)
+  })
+})
+
+describe('App — open shortcut', () => {
+  const press = (modifier: KeyboardEventInit) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'o', bubbles: true, ...modifier }),
+    )
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['Win32', 'Ctrl', { ctrlKey: true }],
+    ['Linux x86_64', 'Ctrl', { ctrlKey: true }],
+    ['MacIntel', '⌘', { metaKey: true }],
+  ])('on %s, shows %s+O and opens the file picker', async (platform, label, modifier) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    vi.mocked(open).mockClear()
+    const wrapper = mountApp()
+    expect(wrapper.find('.drop-kbd').text()).toBe(`${label}O`)
+    press({})
+    expect(open).not.toHaveBeenCalled()
+    press(modifier)
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('does nothing on the history page, which has no file list', async () => {
+    vi.mocked(open).mockClear()
+    const wrapper = mountApp()
+    const nav = wrapper.findAll('.nav-item').find((el) => el.text().includes('History'))
+    await nav!.trigger('click')
+    press({ ctrlKey: true })
+    expect(open).not.toHaveBeenCalled()
   })
 })
 
 describe('App — file picker', () => {
   it.each([
-    ['Images', ['heic', 'jp2', 'tga']],
+    ['Images', ['heic', 'jp2', 'tga', 'svg']],
     ['Documents', ['docx', 'rtf', 'ipynb', 'typ']],
     ['Audio', ['mp3', 'dts', 'ac3', 'm4b']],
     ['Video', ['mp4', 'mpg', 'm2ts', 'gif']],

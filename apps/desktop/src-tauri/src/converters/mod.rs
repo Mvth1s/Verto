@@ -1,6 +1,7 @@
 pub mod ffmpeg;
 pub mod image;
 pub mod pandoc;
+pub mod typst;
 
 use std::path::Path;
 

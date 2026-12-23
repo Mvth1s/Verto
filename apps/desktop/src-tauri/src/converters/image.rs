@@ -59,6 +59,13 @@ pub fn convert(
 
     match format {
         ImageFormat::Jpeg => {
+            if img.color().has_alpha() {
+                // JPEG has no transparency: without a white page, see-through areas turn black.
+                let white = image::Rgba([255; 4]);
+                let mut page = image::RgbaImage::from_pixel(img.width(), img.height(), white);
+                image::imageops::overlay(&mut page, &img.into_rgba8(), 0, 0);
+                img = DynamicImage::ImageRgba8(page).into_rgb8().into();
+            }
             let q = quality.unwrap_or(85);
             let mut file = std::fs::File::create(&out_path).map_err(|e| e.to_string())?;
             img.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
@@ -281,6 +288,18 @@ mod tests {
         let result = convert("/nonexistent/path/file.png", "webp", None, None, None);
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("File not found"));
+    }
+
+    #[test]
+    fn test_transparent_png_to_jpeg_is_white() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("logo.png");
+        let output = dir.path().join("logo.jpeg");
+        image::RgbaImage::new(8, 8).save(&input).unwrap();
+        let output = output.to_str().unwrap();
+        convert(input.to_str().unwrap(), "jpeg", None, Some(output), None).unwrap();
+        let picture = image::open(output).unwrap().into_rgb8();
+        assert_eq!(picture.get_pixel(4, 4).0, [255; 3]);
     }
 
     #[test]

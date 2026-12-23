@@ -328,6 +328,9 @@ const FFMPEG_IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "pcx", "ppm", "pgm", "pbm", "pam", "xbm",
 ];
 
+/// Image outputs written without transparency.
+pub const OPAQUE_FORMATS: &[&str] = &["jpeg", "jpg", "avif", "pcx", "ppm", "pgm", "pbm", "xbm"];
+
 pub const VIDEO_FORMATS: &[&str] = &[
     // Modern
     "mp4", "mkv", "mov", "webm", // Common
@@ -579,6 +582,14 @@ fn image_args(
         // ICO supports at most 256x256 pixels.
         filters.push(
             "scale='min(256,iw)':'min(256,ih)':force_original_aspect_ratio=decrease".to_string(),
+        );
+    }
+    // A white page behind the picture: see-through areas would turn black. It works in 8 bits,
+    // so PPM and PGM, which also store 16 bits, go without.
+    if OPAQUE_FORMATS.contains(&output_format) && !matches!(output_format, "ppm" | "pgm") {
+        filters.push(
+            "format=rgba,split[a][b];[a]lutrgb=255:255:255:255[w];[w][b]overlay=format=rgb"
+                .to_string(),
         );
     }
     if !filters.is_empty() {
@@ -963,6 +974,27 @@ mod video_tests {
             for picture in &pictures {
                 let options = image_args(format, Some(85), None);
                 check(picture, options, format.to_string(), format);
+            }
+        }
+        let clear = source(
+            "clear.png",
+            "-f lavfi -i color=black@0:s=64x64,format=rgba -frames:v 1",
+        );
+        for format in ["jpeg", "avif", "pcx", "pbm", "xbm"] {
+            if missing.contains(&format) {
+                continue;
+            }
+            let picture = dir.path().join(format!("clear.{}", format));
+            let mut args = vec!["-i".to_string(), clear.to_string_lossy().into_owned()];
+            args.extend(image_args(format, Some(85), None));
+            run(&args, &picture);
+            let pixels = dir.path().join("pixels.raw");
+            let picture = picture.to_string_lossy().into_owned();
+            let args = ["-i", &picture, "-pix_fmt", "gray", "-f", "rawvideo"];
+            run(&args.map(String::from), &pixels);
+            let first = std::fs::read(&pixels).unwrap()[0];
+            if first < 250 {
+                failures.push(format!("clear to {}: {}, not white", format, first));
             }
         }
         assert!(failures.is_empty(), "\n{}", failures.join("\n"));
