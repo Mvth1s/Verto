@@ -23,6 +23,7 @@
   "settings": {
     "title": "Paramètres de sortie",
     "format": "Format",
+    "pdf_needs_latex": "Le PDF demande LaTeX (MiKTeX ou TeX Live) installé sur cet ordinateur",
     "presets": "Préréglages",
     "preset_web": "Web",
     "preset_print": "Impression",

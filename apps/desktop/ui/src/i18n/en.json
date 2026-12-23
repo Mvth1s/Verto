@@ -23,6 +23,7 @@
   "settings": {
     "title": "Output settings",
     "format": "Format",
+    "pdf_needs_latex": "PDF needs LaTeX (MiKTeX or TeX Live) installed on this computer",
     "presets": "Presets",
     "preset_web": "Web",
     "preset_print": "Print",

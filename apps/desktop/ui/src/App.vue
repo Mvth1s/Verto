@@ -65,15 +65,15 @@ const VIDEO_CODECS_FOR_FORMAT: Record<string, string[]> = {
   mkv: ['h264', 'h265', 'vp9'],
   webm: ['vp9'],
   mov: ['h264', 'h265'],
-  avi: ['h264', 'h265'],
-  m4v: ['h264', 'h265'],
+  avi: ['h264'],
+  m4v: ['h264'],
   ts: ['h264', 'h265'],
   flv: ['h264'],
   f4v: ['h264'],
-  '3gp': ['h264', 'h265'],
-  '3g2': ['h264', 'h265'],
+  '3gp': ['h264'],
+  '3g2': ['h264'],
   mts: ['h264', 'h265'],
-  mxf: ['h264', 'h265'],
+  mxf: ['h264'],
 }
 // Formats using a fixed encoder — codec selector is hidden for these
 const VIDEO_FIXED_CODEC_FORMATS = new Set(['gif', 'apng', 'ogv', 'mpg', 'vob', 'wmv', 'asf', 'rm'])
@@ -997,7 +997,12 @@ onUnmounted(() => {
 
       <div class="field">
         <label class="field-label" for="format-select">{{ t('settings.format') }}</label>
-        <select id="format-select" v-model="settings.outputFormat" class="select">
+        <select
+          id="format-select"
+          v-model="settings.outputFormat"
+          class="select"
+          :aria-describedby="settings.outputFormat === 'pdf' ? 'format-hint' : undefined"
+        >
           <template v-if="activeFormatGroups">
             <optgroup v-for="group in activeFormatGroups" :key="group.label" :label="group.label">
               <option v-for="fmt in group.formats" :key="fmt" :value="fmt">
@@ -1011,6 +1016,9 @@ onUnmounted(() => {
             </option>
           </template>
         </select>
+        <div v-if="settings.outputFormat === 'pdf'" id="format-hint" class="field-hint">
+          {{ t('settings.pdf_needs_latex') }}
+        </div>
       </div>
 
       <div v-if="activeCategory === 'images'" class="field">
