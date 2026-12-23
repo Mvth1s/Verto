@@ -288,9 +288,18 @@ mod tests {
         ];
         for format in readable {
             let written = dir.path().join(format!("out.{}", format));
-            let back = convert(&written, "html", dir.path().join(format!("{}.html", format)));
+            let back = convert(
+                &written,
+                "html",
+                dir.path().join(format!("{}.html", format)),
+            );
             let html = std::fs::read_to_string(back).unwrap();
-            assert!(html.contains("<strong>needle</strong>"), "{}: {}", format, html);
+            assert!(
+                html.contains("<strong>needle</strong>"),
+                "{}: {}",
+                format,
+                html
+            );
         }
         assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }

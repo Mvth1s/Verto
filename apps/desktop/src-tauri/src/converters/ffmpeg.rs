@@ -202,6 +202,7 @@ fn extra_args(output_format: &str) -> &'static [&'static str] {
         // Only 48 kHz audio, and only broadcast frame rates unless told otherwise.
         "mxf" => &["-ar", "48000", "-strict", "unofficial"],
         "wmv" | "asf" => &["-ar", "48000", "-ac", "2"],
+        "rm" => &["-qmin", "8"],
         _ => &[],
     }
 }
@@ -324,7 +325,8 @@ pub async fn convert(
 }
 
 const FFMPEG_IMAGE_OUTPUT_FORMATS: &[&str] = &[
-    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif", "ico", // Photo and film
+    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif",
+    "ico", // Photo and film
     "jp2", "jls", "tga", "exr", "dpx", "sgi", // Simple and old
     "pcx", "ppm", "pgm", "pbm", "pam", "xbm",
 ];
@@ -415,7 +417,11 @@ fn video_args(
     }
     // Sizes and colors the encoder accepts, and that common players can show.
     let accepted = match vcodec.as_str() {
-        "rv20" => "scale=trunc(iw/16)*16:trunc(ih/16)*16",
+        // RealMedia refuses frames over 64 kB, so detailed videos have to stay small.
+        "rv20" => {
+            "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease,\
+             scale=trunc(iw/16)*16:trunc(ih/16)*16"
+        }
         "libx264" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
         "libx265" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p|yuv420p10le",
         "libvpx-vp9" => "format=yuv420p|yuv420p10le",
@@ -873,7 +879,7 @@ mod video_tests {
         let videos = [
             source(
                 "film.mkv",
-                "-f lavfi -i testsrc2=s=1920x1080:r=30:d=0.1 -f lavfi -i sine=d=0.1:r=48000 \
+                "-f lavfi -i testsrc2=s=1920x1080:r=30:d=0.1,noise=alls=40 -f lavfi -i sine=d=0.1:r=48000 \
                  -ac 6 -c:v libx264 -preset ultrafast -c:a flac",
             ),
             source(
@@ -907,7 +913,14 @@ mod video_tests {
             let mut out = run(&args, &output);
             if out.status.success() {
                 // Read it back: some encoders write files that nothing can open.
-                let args = ["-i", output.to_str().unwrap(), "-frames:v", "1", "-f", "null"];
+                let args = [
+                    "-i",
+                    output.to_str().unwrap(),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "null",
+                ];
                 out = run(&args.map(String::from), &PathBuf::from("-"));
             }
             if !out.status.success() {
