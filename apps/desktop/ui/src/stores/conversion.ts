@@ -190,7 +190,6 @@ const VIDEO_EXTENSIONS = [
   '3g2',
   'wtv',
   'dv',
-  'swf',
   'gif',
   'nut',
   'mjpeg',
