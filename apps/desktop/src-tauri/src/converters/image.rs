@@ -77,6 +77,12 @@ pub fn convert(
                 .save_with_format(&out_path, ImageFormat::Ico)
                 .map_err(|e| e.to_string())?;
         }
+        // The GIF encoder refuses gray and 16-bit pictures.
+        ImageFormat::Gif => {
+            DynamicImage::ImageRgba8(img.into_rgba8())
+                .save_with_format(&out_path, format)
+                .map_err(|e| e.to_string())?;
+        }
         _ => {
             img.save_with_format(&out_path, format)
                 .map_err(|e| e.to_string())?;

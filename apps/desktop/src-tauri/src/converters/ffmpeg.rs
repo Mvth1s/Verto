@@ -154,16 +154,42 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
 fn audio_args(output_format: &str, bitrate: Option<u32>) -> Result<Vec<String>, String> {
     let codec = audio_codec_for_format(output_format)?;
     let mut args = vec!["-c:a".to_string(), codec.to_string()];
-    // Phone codecs only accept 8 kHz mono.
-    if matches!(output_format, "amr" | "gsm") {
-        args.extend(["-ar", "8000", "-ac", "1"].map(String::from));
+    if let Some(filter) = audio_filter(output_format) {
+        args.extend(["-af".to_string(), filter.to_string()]);
     }
-    // GSM has a single bitrate and refuses any other.
-    if let Some(br) = bitrate.filter(|_| output_format != "gsm") {
-        args.push("-b:a".to_string());
-        args.push(format!("{}k", br));
+    if let Some(br) = bitrate {
+        match output_format {
+            // GSM has a single bitrate and refuses any other.
+            "gsm" => {}
+            // Vorbis refuses bitrates that do not suit the source, but takes any quality (0-10).
+            "ogg" => args.extend(["-q:a".to_string(), (br / 32).min(9).to_string()]),
+            // Opus stops at 256 kbps per channel.
+            "opus" => args.extend(["-b:a".to_string(), format!("{}k", br.min(256))]),
+            _ => args.extend(["-b:a".to_string(), format!("{}k", br)]),
+        }
     }
+    args.extend(extra_args(output_format).iter().map(|a| a.to_string()));
     Ok(args)
+}
+
+/// Sample rates and channels, for the encoders that do not take them all.
+fn audio_filter(output_format: &str) -> Option<&'static str> {
+    match output_format {
+        "amr" | "gsm" | "ra" => Some("aformat=sample_rates=8000:channel_layouts=mono"),
+        "wma" => Some("aformat=sample_rates=48000|44100|22050|8000:channel_layouts=stereo|mono"),
+        "mp2" => Some("aformat=sample_rates=48000|44100|32000:channel_layouts=stereo"),
+        _ => None,
+    }
+}
+
+/// What a format needs on top of its codecs.
+fn extra_args(output_format: &str) -> &'static [&'static str] {
+    match output_format {
+        // Only 48 kHz audio, and only broadcast frame rates unless told otherwise.
+        "mxf" => &["-ar", "48000", "-strict", "unofficial"],
+        "wmv" | "asf" => &["-ar", "48000", "-ac", "2"],
+        _ => &[],
+    }
 }
 
 pub async fn convert(
@@ -316,7 +342,7 @@ fn video_codec_override(output_format: &str) -> Option<&'static str> {
         "mpg" => Some("mpeg2video"),
         "vob" => Some("mpeg2video"),
         "wmv" | "asf" => Some("wmv2"), // may fail if FFmpeg not built with wmv2
-        "rm" => Some("rv10"),          // may fail if FFmpeg not built with rv10
+        "rm" => Some("rv20"),          // may fail if FFmpeg not built with rv20
         _ => None,
     }
 }
@@ -355,10 +381,7 @@ fn video_args(
         (flag.to_string(), codec_name == "vp9")
     };
 
-    if !vcodec.is_empty() {
-        args.push("-c:v".to_string());
-        args.push(vcodec);
-    }
+    args.extend(["-c:v".to_string(), vcodec.clone()]);
 
     // VP9 constant-quality mode requires -b:v 0
     if user_selected_vp9 {
@@ -366,21 +389,26 @@ fn video_args(
         args.push("0".to_string());
     }
 
-    // Resolution scale filter
+    let mut filters = Vec::new();
     match (resolution_width, resolution_height) {
-        (Some(w), Some(h)) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale={}:{}", w, h));
-        }
-        (Some(w), None) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale={}:-2", w));
-        }
-        (None, Some(h)) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale=-2:{}", h));
-        }
+        (Some(w), Some(h)) => filters.push(format!("scale={}:{}", w, h)),
+        (Some(w), None) => filters.push(format!("scale={}:-2", w)),
+        (None, Some(h)) => filters.push(format!("scale=-2:{}", h)),
         (None, None) => {}
+    }
+    // Sizes and colors the encoder accepts, and that common players can show.
+    let accepted = match vcodec.as_str() {
+        "rv20" => "scale=trunc(iw/16)*16:trunc(ih/16)*16",
+        "libx264" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+        "libx265" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p|yuv420p10le",
+        "libvpx-vp9" => "format=yuv420p|yuv420p10le",
+        _ => "",
+    };
+    if !accepted.is_empty() {
+        filters.push(accepted.to_string());
+    }
+    if !filters.is_empty() {
+        args.extend(["-vf".to_string(), filters.join(",")]);
     }
 
     // Audio codec (empty string = no audio track)
@@ -391,11 +419,7 @@ fn video_args(
         args.push("-c:a".to_string());
         args.push(audio_codec.to_string());
     }
-    // MXF only accepts 48 kHz audio.
-    if output_format == "mxf" {
-        args.push("-ar".to_string());
-        args.push("48000".to_string());
-    }
+    args.extend(extra_args(output_format).iter().map(|a| a.to_string()));
 
     Ok(args)
 }
@@ -553,6 +577,9 @@ fn image_args(
             args.push("-quality".to_string());
             args.push(quality.to_string());
         }
+        // These encoders refuse gray pictures.
+        "avif" => args.extend(["-pix_fmt", "yuv420p"].map(String::from)),
+        "ico" => args.extend(["-pix_fmt", "bgra"].map(String::from)),
         _ => {}
     }
     args

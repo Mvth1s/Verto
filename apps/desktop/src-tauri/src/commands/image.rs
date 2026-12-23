@@ -11,17 +11,6 @@ pub struct ConversionResult {
     pub saved_bytes: i64,
 }
 
-/// Formats that require FFmpeg for encoding (output).
-const FFMPEG_OUTPUT_FORMATS: &[&str] = &["avif"];
-/// Formats that require FFmpeg for decoding (input only, no encode support via image crate).
-const FFMPEG_INPUT_FORMATS: &[&str] = &[
-    "heic", "heif", // Apple formats
-    "psd",  // Photoshop (FFmpeg extracts flattened render)
-    "dds",  // DirectDraw Surface (textures)
-    "exr",  // OpenEXR HDR
-    "qoi",  // Quite OK Image - FFmpeg >= 5.1 required
-];
-
 #[tauri::command]
 pub async fn convert_image(
     app: tauri::AppHandle,
@@ -44,17 +33,21 @@ pub async fn convert_image(
     }
     let out_path = crate::converters::output_path(&input_path, &output_format, output_path);
 
-    let input_ext = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_lowercase();
+    let resize = match (resize_width, resize_height) {
+        (Some(w), Some(h)) => Some((w, h)),
+        (Some(w), None) => Some((w, u32::MAX)),
+        (None, Some(h)) => Some((u32::MAX, h)),
+        (None, None) => None,
+    };
+    let (from, format, to) = (input_path.clone(), output_format.clone(), out_path.clone());
+    let native = tauri::async_runtime::spawn_blocking(move || {
+        image_converter::convert(&from, &format, quality, Some(&to), resize)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
-    let use_ffmpeg = FFMPEG_OUTPUT_FORMATS.contains(&output_format.as_str())
-        || FFMPEG_OUTPUT_FORMATS.contains(&input_ext.as_str())
-        || FFMPEG_INPUT_FORMATS.contains(&input_ext.as_str());
-
-    if use_ffmpeg {
+    // FFmpeg takes over for what the image crate cannot read or write: HEIC, AVIF, some TIFFs...
+    let Ok(result) = native else {
         let resize = match (resize_width, resize_height) {
             (None, None) => None,
             pair => Some(pair),
@@ -75,26 +68,7 @@ pub async fn convert_image(
             input_size: result.input_size,
             output_size: result.output_size,
         });
-    }
-
-    let resize = match (resize_width, resize_height) {
-        (Some(w), Some(h)) => Some((w, h)),
-        (Some(w), None) => Some((w, u32::MAX)),
-        (None, Some(h)) => Some((u32::MAX, h)),
-        (None, None) => None,
     };
-    let out_path_clone = out_path.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        image_converter::convert(
-            &input_path,
-            &output_format,
-            quality,
-            Some(&out_path_clone),
-            resize,
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())??;
 
     Ok(ConversionResult {
         saved_bytes: result.input_size as i64 - result.output_size as i64,
