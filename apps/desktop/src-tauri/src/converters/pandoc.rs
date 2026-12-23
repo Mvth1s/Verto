@@ -47,6 +47,13 @@ fn input_format_flag(input_path: &str) -> Option<&'static str> {
 }
 
 /// Pandoc options: a complete document, with its images looked up next to the source file.
+/// Pandoc runs there: Typst only reads pictures from the folder it runs in.
+fn work_dir() -> std::io::Result<tempfile::TempDir> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("pdf.lua"), include_str!("pdf.lua"))?;
+    Ok(dir)
+}
+
 fn pandoc_args(
     input_path: &str,
     output_format: &str,
@@ -70,8 +77,8 @@ fn pandoc_args(
     }
     if output_format == "pdf" {
         args.push(format!("--pdf-engine={}", typst.display()));
-        // Typst only reads pictures from the folder it runs in.
         args.push("--extract-media=.".to_string());
+        args.push("--lua-filter=pdf.lua".to_string());
         // Pandoc's defaults are US Letter and no font at all, which Typst refuses.
         // shortcut: these win over a document's own header, use --metadata-file if someone minds.
         args.extend(["-V", "papersize=a4"].map(String::from));
@@ -119,7 +126,7 @@ pub async fn convert(
         .len();
 
     let typst = super::typst::path()?;
-    let work_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let work_dir = work_dir().map_err(|e| e.to_string())?;
     let (mut rx, _child) = app
         .shell()
         .sidecar("pandoc")
@@ -254,9 +261,11 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let work_dir = tempfile::tempdir().unwrap();
+        let work_dir = work_dir().unwrap();
         let typst = installed_copy(work_dir.path());
-        std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
+        let picture = image::open(fixture("sample.png")).unwrap();
+        picture.save(dir.path().join("picture.png")).unwrap();
+        picture.save(dir.path().join("picture.bmp")).unwrap();
         let input = dir.path().join("note.md");
         std::fs::copy(fixture("report.md"), &input).unwrap();
         let convert = |input: &std::path::Path, format: &str| {
@@ -286,6 +295,18 @@ mod tests {
             assert!(contains(&pdf, "/Image"), "the picture is missing");
             assert!(contains(&pdf, "841.8"), "the page is not A4");
         }
+
+        let links = dir.path().join("links.md");
+        std::fs::write(&links, "[top](#) [code](#c)\n\n```{#c}\ncode\n```\n").unwrap();
+        convert(&links, "pdf");
+
+        let table = dir.path().join("table.csv");
+        std::fs::write(&table, "ligne,prix\n".repeat(200)).unwrap();
+        let pages = convert(&table, "pdf")
+            .windows(5)
+            .filter(|w| w == b"841.8")
+            .count();
+        assert!(pages > 5, "200 rows were cut to {} pages", pages);
     }
 
     /// Writes every offered format, then reads back the ones the app accepts as input.
@@ -296,7 +317,7 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let work_dir = tempfile::tempdir().unwrap();
+        let work_dir = work_dir().unwrap();
         let typst = installed_copy(work_dir.path());
         let input = dir.path().join("note.md");
         std::fs::write(&input, "# Title\n\nSome **needle** text.\n").unwrap();
