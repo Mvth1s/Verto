@@ -113,18 +113,18 @@ pub struct ConversionResult {
 
 const ALLOWED_FORMATS: &[&str] = &[
     // Lossy modern
-    "mp3", "aac", "m4a", "opus", "ogg", "spx",
+    "mp3", "aac", "m4a", "m4b", "m4r", "opus", "weba", "ogg", "oga", "spx",
     // Lossy legacy (may fail if FFmpeg not built with these codecs)
     "wma", "amr", "gsm", "mp2", "ra", // Lossless
-    "flac", "wav", "aiff", "aif", "wv", "tta", "caf", "au", // Broadcast
-    "ac3", "eac3", "mka",
+    "flac", "wav", "w64", "aiff", "aif", "wv", "tta", "caf", "au", "voc", // Broadcast
+    "ac3", "eac3", "dts", "mka",
 ];
 
 /// Explicit audio codec for pure audio output.
 fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
     match output_format {
         // Lossless
-        "wav" => Ok("pcm_s16le"),
+        "wav" | "w64" | "voc" => Ok("pcm_s16le"),
         "flac" => Ok("flac"),
         "aiff" | "aif" => Ok("pcm_s16be"),
         "wv" => Ok("wavpack"),
@@ -132,9 +132,9 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
         "caf" | "au" => Ok("pcm_s16be"),
         // Lossy modern
         "mp3" => Ok("libmp3lame"),
-        "aac" | "m4a" => Ok("aac"),
-        "opus" => Ok("libopus"),
-        "ogg" => Ok("libvorbis"),
+        "aac" | "m4a" | "m4b" | "m4r" => Ok("aac"),
+        "opus" | "weba" => Ok("libopus"),
+        "ogg" | "oga" => Ok("libvorbis"),
         "spx" => Ok("libspeex"),
         // Lossy legacy (may fail if FFmpeg not built with these codecs)
         "wma" => Ok("wmav2"),
@@ -145,6 +145,7 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
         "mka" => Ok("flac"),
         "ac3" => Ok("ac3"),
         "eac3" => Ok("eac3"),
+        "dts" => Ok("dca"),
         "mp2" => Ok("mp2"),
         other => Err(format!("Unsupported audio format: {}", other)),
     }
@@ -154,16 +155,53 @@ fn audio_codec_for_format(output_format: &str) -> Result<&'static str, String> {
 fn audio_args(output_format: &str, bitrate: Option<u32>) -> Result<Vec<String>, String> {
     let codec = audio_codec_for_format(output_format)?;
     let mut args = vec!["-c:a".to_string(), codec.to_string()];
-    // Phone codecs only accept 8 kHz mono.
-    if matches!(output_format, "amr" | "gsm") {
-        args.extend(["-ar", "8000", "-ac", "1"].map(String::from));
+    if let Some(filter) = audio_filter(output_format) {
+        args.extend(["-af".to_string(), filter.to_string()]);
     }
-    // GSM has a single bitrate and refuses any other.
-    if let Some(br) = bitrate.filter(|_| output_format != "gsm") {
-        args.push("-b:a".to_string());
-        args.push(format!("{}k", br));
+    if let Some(br) = bitrate {
+        match output_format {
+            // A single bitrate.
+            "gsm" | "dts" => {}
+            // Vorbis refuses bitrates that do not suit the source, but takes any quality (0-10).
+            "ogg" | "oga" => args.extend(["-q:a".to_string(), (br / 32).min(9).to_string()]),
+            // Opus stops at 256 kbps per channel.
+            "opus" | "weba" => args.extend(["-b:a".to_string(), format!("{}k", br.min(256))]),
+            _ => args.extend(["-b:a".to_string(), format!("{}k", br)]),
+        }
     }
+    args.extend(extra_args(output_format).iter().map(|a| a.to_string()));
     Ok(args)
+}
+
+/// Sample rates and channels, for the encoders that do not take them all.
+fn audio_filter(output_format: &str) -> Option<&'static str> {
+    match output_format {
+        "amr" | "gsm" | "ra" => Some("aformat=sample_rates=8000:channel_layouts=mono"),
+        "wma" => Some("aformat=sample_rates=48000|44100|22050|8000:channel_layouts=stereo|mono"),
+        "mp2" => Some("aformat=sample_rates=48000|44100|32000:channel_layouts=stereo"),
+        "dts" => Some("aformat=sample_rates=48000|44100:channel_layouts=stereo|5.1(side)"),
+        "voc" => Some("aformat=channel_layouts=stereo|mono"),
+        _ => None,
+    }
+}
+
+/// What a format needs on top of its codecs.
+fn extra_args(output_format: &str) -> &'static [&'static str] {
+    match output_format {
+        // Extensions FFmpeg does not know.
+        "m4r" => &["-f", "ipod"],
+        "weba" => &["-f", "webm"],
+        "divx" => &["-f", "avi", "-vtag", "DIVX"],
+        // An encoder FFmpeg calls experimental, which needs a high bitrate for 5.1.
+        "dts" => &["-strict", "-2", "-b:a", "768k"],
+        // Loop like a GIF.
+        "webp" => &["-loop", "0"],
+        // Only 48 kHz audio, and only broadcast frame rates unless told otherwise.
+        "mxf" => &["-ar", "48000", "-strict", "unofficial"],
+        "wmv" | "asf" => &["-ar", "48000", "-ac", "2"],
+        "rm" => &["-qmin", "8"],
+        _ => &[],
+    }
 }
 
 pub async fn convert(
@@ -284,16 +322,19 @@ pub async fn convert(
 }
 
 const FFMPEG_IMAGE_OUTPUT_FORMATS: &[&str] = &[
-    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif", "ico",
+    "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif",
+    "ico", // Photo and film
+    "jp2", "tga", "exr", "dpx", "sgi", // Simple and old
+    "pcx", "ppm", "pgm", "pbm", "pam", "xbm",
 ];
 
 pub const VIDEO_FORMATS: &[&str] = &[
     // Modern
     "mp4", "mkv", "mov", "webm", // Common
-    "avi", "m4v", "ogv", "gif", "ts", "flv", // Mobile
+    "avi", "m4v", "ogv", "gif", "webp", "ts", "flv", // Mobile
     "3gp", "f4v", "3g2", // Broadcast & Pro
-    "mts", "mxf", "mpg", "vob", "wmv", // Legacy
-    "asf", "rm", "apng",
+    "mts", "m2ts", "mxf", "mpg", "mpeg", "vob", "wmv", "wtv", // Legacy
+    "asf", "rm", "divx", "apng",
 ];
 pub const VIDEO_CODECS: &[&str] = &["h264", "h265", "vp9"];
 
@@ -313,10 +354,11 @@ fn video_codec_override(output_format: &str) -> Option<&'static str> {
         "gif" => Some("gif"),
         "apng" => Some("apng"),
         "ogv" => Some("libtheora"),
-        "mpg" => Some("mpeg2video"),
-        "vob" => Some("mpeg2video"),
+        "webp" => Some("libwebp_anim"),
+        "mpg" | "mpeg" | "vob" | "wtv" => Some("mpeg2video"),
+        "divx" => Some("mpeg4"),
         "wmv" | "asf" => Some("wmv2"), // may fail if FFmpeg not built with wmv2
-        "rm" => Some("rv10"),          // may fail if FFmpeg not built with rv10
+        "rm" => Some("rv20"),          // may fail if FFmpeg not built with rv20
         _ => None,
     }
 }
@@ -326,13 +368,13 @@ fn audio_codec_for_video_container(output_format: &str) -> &'static str {
     match output_format {
         "webm" => "libopus",
         "ogv" => "libvorbis",
-        "avi" | "flv" => "libmp3lame",
+        "avi" | "flv" | "divx" => "libmp3lame",
         "vob" => "ac3",
         "wmv" | "asf" => "wmav2", // may fail
         "rm" => "ac3",
         "mxf" => "pcm_s16le",
-        "mpg" => "mp2",
-        "gif" | "apng" => "", // no audio stream
+        "mpg" | "mpeg" | "wtv" => "mp2",
+        "gif" | "apng" | "webp" => "", // no audio stream
         _ => "aac",
     }
 }
@@ -355,10 +397,7 @@ fn video_args(
         (flag.to_string(), codec_name == "vp9")
     };
 
-    if !vcodec.is_empty() {
-        args.push("-c:v".to_string());
-        args.push(vcodec);
-    }
+    args.extend(["-c:v".to_string(), vcodec.clone()]);
 
     // VP9 constant-quality mode requires -b:v 0
     if user_selected_vp9 {
@@ -366,21 +405,30 @@ fn video_args(
         args.push("0".to_string());
     }
 
-    // Resolution scale filter
+    let mut filters = Vec::new();
     match (resolution_width, resolution_height) {
-        (Some(w), Some(h)) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale={}:{}", w, h));
-        }
-        (Some(w), None) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale={}:-2", w));
-        }
-        (None, Some(h)) => {
-            args.push("-vf".to_string());
-            args.push(format!("scale=-2:{}", h));
-        }
+        (Some(w), Some(h)) => filters.push(format!("scale={}:{}", w, h)),
+        (Some(w), None) => filters.push(format!("scale={}:-2", w)),
+        (None, Some(h)) => filters.push(format!("scale=-2:{}", h)),
         (None, None) => {}
+    }
+    // Sizes and colors the encoder accepts, and that common players can show.
+    let accepted = match vcodec.as_str() {
+        // RealMedia refuses frames over 64 kB, so detailed videos have to stay small.
+        "rv20" => {
+            "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease,\
+             scale=trunc(iw/16)*16:trunc(ih/16)*16"
+        }
+        "libx264" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+        "libx265" => "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p|yuv420p10le",
+        "libvpx-vp9" => "format=yuv420p|yuv420p10le",
+        _ => "",
+    };
+    if !accepted.is_empty() {
+        filters.push(accepted.to_string());
+    }
+    if !filters.is_empty() {
+        args.extend(["-vf".to_string(), filters.join(",")]);
     }
 
     // Audio codec (empty string = no audio track)
@@ -391,11 +439,7 @@ fn video_args(
         args.push("-c:a".to_string());
         args.push(audio_codec.to_string());
     }
-    // MXF only accepts 48 kHz audio.
-    if output_format == "mxf" {
-        args.push("-ar".to_string());
-        args.push("48000".to_string());
-    }
+    args.extend(extra_args(output_format).iter().map(|a| a.to_string()));
 
     Ok(args)
 }
@@ -542,6 +586,11 @@ fn image_args(
         args.push(filters.join(","));
     }
 
+    // An animated source would need one file per frame.
+    if !matches!(output_format, "avif" | "webp" | "gif") {
+        args.extend(["-frames:v", "1"].map(String::from));
+    }
+
     let quality = u32::from(quality.unwrap_or(85).min(100));
     match output_format {
         // FFmpeg's JPEG scale goes from 2 (best) to 31 (worst).
@@ -553,6 +602,9 @@ fn image_args(
             args.push("-quality".to_string());
             args.push(quality.to_string());
         }
+        // These encoders refuse gray pictures.
+        "avif" => args.extend(["-pix_fmt", "yuv420p"].map(String::from)),
+        "ico" => args.extend(["-pix_fmt", "bgra"].map(String::from)),
         _ => {}
     }
     args
@@ -791,7 +843,8 @@ mod video_tests {
         let _ = std::fs::remove_file(&input);
     }
 
-    /// Every offered format, with the options the app really passes to FFmpeg.
+    /// Every offered format, with the options the app really passes to FFmpeg, from sources
+    /// that encoders are picky about: sample rate, channels, frame rate, odd or large sizes.
     #[test]
     fn test_every_format_with_app_options() {
         let ffmpeg = match ffmpeg_bin() {
@@ -799,49 +852,120 @@ mod video_tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let clip = dir.path().join("clip.mp4");
-        create_minimal_mp4(&clip);
-        let picture = dir.path().join("picture.png");
-        let run = |input: &PathBuf, options: Vec<String>, output: &PathBuf| {
+        let run = |args: &[String], output: &PathBuf| {
             std::process::Command::new(&ffmpeg)
-                .args(["-y", "-v", "error", "-i", input.to_str().unwrap()])
-                .args(options)
+                .args(["-y", "-v", "error"])
+                .args(args)
                 .arg(output)
                 .output()
                 .expect("failed to run ffmpeg")
         };
-        let frame = ["-frames:v", "1"].map(String::from).to_vec();
-        assert!(run(&clip, frame, &picture).status.success());
+        let source = |name: &str, args: &str| {
+            let path = dir.path().join(name);
+            let args: Vec<String> = args.split(' ').map(String::from).collect();
+            let out = run(&args, &path);
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{}: {}", name, error);
+            path
+        };
+        let sounds = [
+            source("phone.wav", "-f lavfi -i sine=d=0.3:r=8000 -ac 1"),
+            source("studio.wav", "-f lavfi -i sine=d=0.3:r=96000 -ac 2"),
+            source("cinema.wav", "-f lavfi -i sine=d=0.3:r=48000 -ac 6"),
+        ];
+        let videos = [
+            source(
+                "film.mkv",
+                "-f lavfi -i testsrc2=s=1920x1080:r=30:d=0.1,noise=alls=40 -f lavfi -i sine=d=0.1:r=48000 \
+                 -ac 6 -c:v libx264 -preset ultrafast -c:a flac",
+            ),
+            source(
+                "screen.mp4",
+                "-f lavfi -i testsrc2=s=1366x768:r=15:d=0.2 -c:v libx264 -preset ultrafast",
+            ),
+            source("odd.gif", "-f lavfi -i testsrc2=s=321x241:r=10:d=0.3"),
+        ];
+        let pictures = [
+            source(
+                "transparent.png",
+                "-f lavfi -i color=red@0.4:s=300x200,format=rgba -frames:v 1",
+            ),
+            source(
+                "gray.png",
+                "-f lavfi -i testsrc2=s=300x200,format=gray -frames:v 1",
+            ),
+            source("animated.gif", "-f lavfi -i testsrc2=s=300x200:d=0.2"),
+        ];
+
+        // shortcut: Linux ships Ubuntu 22.04's FFmpeg and macOS ships Homebrew's, which lack these
+        // encoders; empty these lists once both ship a complete build.
+        let missing: &[&str] = if cfg!(target_os = "linux") {
+            &["amr", "avif"]
+        } else if cfg!(target_os = "macos") {
+            &["amr", "gsm", "ogg", "oga", "spx", "ogv", "webp"]
+        } else {
+            &[]
+        };
 
         let mut failures = Vec::new();
-        let mut check = |input: &PathBuf, options: Vec<String>, kind: &str, format: &str| {
-            // shortcut: Linux builds ship Ubuntu 22.04's FFmpeg 4.4, which cannot write these
-            // two; remove this once they ship a recent FFmpeg.
-            if cfg!(target_os = "linux") && ["amr", "avif"].contains(&format) {
+        let mut check = |input: &PathBuf, options: Vec<String>, label: String, format: &str| {
+            if missing.contains(&format) {
                 return;
             }
-            let output = dir.path().join(format!("{}.{}", kind, format));
-            let out = run(input, options, &output);
+            let output = dir.path().join(format!("out.{}", format));
+            let mut args = vec!["-i".to_string(), input.to_string_lossy().into_owned()];
+            args.extend(options);
+            let mut out = run(&args, &output);
+            // Read it back: some encoders write files that nothing can open. FFmpeg 4.4 on Linux
+            // writes animated WebP but cannot read it.
+            if out.status.success() && !(cfg!(target_os = "linux") && format == "webp") {
+                let args = [
+                    "-i",
+                    output.to_str().unwrap(),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "null",
+                ];
+                out = run(&args.map(String::from), &PathBuf::from("-"));
+            }
             if !out.status.success() {
+                let name = input.file_name().unwrap().to_string_lossy();
                 let error = String::from_utf8_lossy(&out.stderr);
-                failures.push(format!("{} {}: {}", kind, format, error));
+                let reason = error.lines().next().unwrap_or_default();
+                failures.push(format!("{} to {}: {}", name, label, reason));
             }
         };
         for format in ALLOWED_FORMATS {
-            let mut options = audio_args(format, Some(192)).unwrap();
-            options.push("-vn".to_string());
-            check(&clip, options, "audio", format);
+            for sound in &sounds {
+                for bitrate in [64, 320] {
+                    let options = audio_args(format, Some(bitrate)).unwrap();
+                    check(sound, options, format!("{} {}k", format, bitrate), format);
+                }
+            }
         }
         for format in VIDEO_FORMATS {
-            let codec = if *format == "webm" { "vp9" } else { "h264" };
-            let options = video_args(format, Some(codec), None, None).unwrap();
-            check(&clip, options, "video", format);
+            // Same choices as VIDEO_CODECS_FOR_FORMAT in App.vue.
+            let codecs: &[&str] = match *format {
+                "webm" => &["vp9"],
+                "mkv" => &["h264", "h265", "vp9"],
+                "mp4" | "mov" | "ts" | "mts" | "m2ts" => &["h264", "h265"],
+                _ => &["h264"],
+            };
+            for video in &videos {
+                for codec in codecs {
+                    let options = video_args(format, Some(codec), None, None).unwrap();
+                    check(video, options, format!("{} {}", format, codec), format);
+                }
+            }
         }
         for format in FFMPEG_IMAGE_OUTPUT_FORMATS {
-            let options = image_args(format, Some(85), None);
-            check(&picture, options, "image", format);
+            for picture in &pictures {
+                let options = image_args(format, Some(85), None);
+                check(picture, options, format.to_string(), format);
+            }
         }
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 
     #[test]

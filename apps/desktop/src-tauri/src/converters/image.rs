@@ -77,6 +77,12 @@ pub fn convert(
                 .save_with_format(&out_path, ImageFormat::Ico)
                 .map_err(|e| e.to_string())?;
         }
+        // The GIF encoder refuses gray and 16-bit pictures.
+        ImageFormat::Gif => {
+            DynamicImage::ImageRgba8(img.into_rgba8())
+                .save_with_format(&out_path, format)
+                .map_err(|e| e.to_string())?;
+        }
         _ => {
             img.save_with_format(&out_path, format)
                 .map_err(|e| e.to_string())?;
@@ -131,6 +137,24 @@ mod tests {
             .join(name)
             .to_string_lossy()
             .into_owned()
+    }
+
+    #[test]
+    fn test_gray_and_16_bit_pictures_to_every_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let pictures = [
+            ("gray", DynamicImage::new_luma8(4, 4)),
+            ("deep", DynamicImage::new_rgb16(4, 4)),
+        ];
+        for (name, picture) in pictures {
+            let input = dir.path().join(format!("{}.png", name));
+            picture.save(&input).unwrap();
+            for format in ["jpeg", "png", "webp", "bmp", "tiff", "gif", "ico"] {
+                let output = dir.path().join(format!("{}-out.{}", name, format));
+                let result = convert(input.to_str().unwrap(), format, None, output.to_str(), None);
+                assert!(result.is_ok(), "{} to {}: {:?}", name, format, result.err());
+            }
+        }
     }
 
     #[test]
