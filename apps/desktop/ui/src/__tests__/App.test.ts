@@ -146,6 +146,30 @@ describe('App — right panel', () => {
   })
 })
 
+describe('App — output formats', () => {
+  async function choose(category: string, format: string) {
+    const wrapper = mountApp()
+    const nav = wrapper.findAll('.nav-item').find((el) => el.text().includes(category))
+    await nav!.trigger('click')
+    await wrapper.find('#format-select').setValue(format)
+    return wrapper
+  }
+
+  // FFmpeg refuses H.265 in these containers, or writes an AVI that nothing can read back.
+  it.each(['avi', 'm4v', '3gp', '3g2', 'mxf'])('does not offer H.265 for %s', async (format) => {
+    const wrapper = await choose('Video', format)
+    const codecs = wrapper.findAll('#codec-select option').map((o) => o.attributes('value'))
+    expect(codecs).toEqual(['h264'])
+  })
+
+  it('says that PDF needs LaTeX, and only for PDF', async () => {
+    const wrapper = await choose('Documents', 'pdf')
+    expect(wrapper.find('#format-hint').text()).toContain('LaTeX')
+    await wrapper.find('#format-select').setValue('docx')
+    expect(wrapper.find('#format-hint').exists()).toBe(false)
+  })
+})
+
 describe('App — update banner', () => {
   it('does not show update banner by default', () => {
     const wrapper = mountApp()
