@@ -791,7 +791,8 @@ mod video_tests {
         let _ = std::fs::remove_file(&input);
     }
 
-    /// Every offered format, with the options the app really passes to FFmpeg.
+    /// Every offered format, with the options the app really passes to FFmpeg, from sources
+    /// that encoders are picky about: sample rate, channels, frame rate, odd or large sizes.
     #[test]
     fn test_every_format_with_app_options() {
         let ffmpeg = match ffmpeg_bin() {
@@ -799,49 +800,98 @@ mod video_tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let clip = dir.path().join("clip.mp4");
-        create_minimal_mp4(&clip);
-        let picture = dir.path().join("picture.png");
-        let run = |input: &PathBuf, options: Vec<String>, output: &PathBuf| {
+        let run = |args: &[String], output: &PathBuf| {
             std::process::Command::new(&ffmpeg)
-                .args(["-y", "-v", "error", "-i", input.to_str().unwrap()])
-                .args(options)
+                .args(["-y", "-v", "error"])
+                .args(args)
                 .arg(output)
                 .output()
                 .expect("failed to run ffmpeg")
         };
-        let frame = ["-frames:v", "1"].map(String::from).to_vec();
-        assert!(run(&clip, frame, &picture).status.success());
+        let source = |name: &str, args: &str| {
+            let path = dir.path().join(name);
+            let args: Vec<String> = args.split(' ').map(String::from).collect();
+            let out = run(&args, &path);
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{}: {}", name, error);
+            path
+        };
+        let sounds = [
+            source("phone.wav", "-f lavfi -i sine=d=0.3:r=8000 -ac 1"),
+            source("studio.wav", "-f lavfi -i sine=d=0.3:r=96000 -ac 2"),
+            source("cinema.wav", "-f lavfi -i sine=d=0.3:r=48000 -ac 6"),
+        ];
+        let videos = [
+            source(
+                "film.mkv",
+                "-f lavfi -i testsrc2=s=1920x1080:r=30:d=0.1 -f lavfi -i sine=d=0.1:r=48000 \
+                 -ac 6 -c:v libx264 -preset ultrafast -c:a flac",
+            ),
+            source(
+                "screen.mp4",
+                "-f lavfi -i testsrc2=s=1366x768:r=15:d=0.2 -c:v libx264 -preset ultrafast",
+            ),
+            source("odd.gif", "-f lavfi -i testsrc2=s=321x241:r=10:d=0.3"),
+        ];
+        let pictures = [
+            source(
+                "transparent.png",
+                "-f lavfi -i color=red@0.4:s=300x200,format=rgba -frames:v 1",
+            ),
+            source(
+                "gray.png",
+                "-f lavfi -i testsrc2=s=300x200,format=gray -frames:v 1",
+            ),
+        ];
 
         let mut failures = Vec::new();
-        let mut check = |input: &PathBuf, options: Vec<String>, kind: &str, format: &str| {
+        let mut check = |input: &PathBuf, options: Vec<String>, label: String, format: &str| {
             // shortcut: Linux builds ship Ubuntu 22.04's FFmpeg 4.4, which cannot write these
             // two; remove this once they ship a recent FFmpeg.
             if cfg!(target_os = "linux") && ["amr", "avif"].contains(&format) {
                 return;
             }
-            let output = dir.path().join(format!("{}.{}", kind, format));
-            let out = run(input, options, &output);
+            let output = dir.path().join(format!("out.{}", format));
+            let mut args = vec!["-i".to_string(), input.to_string_lossy().into_owned()];
+            args.extend(options);
+            let out = run(&args, &output);
             if !out.status.success() {
+                let name = input.file_name().unwrap().to_string_lossy();
                 let error = String::from_utf8_lossy(&out.stderr);
-                failures.push(format!("{} {}: {}", kind, format, error));
+                let reason = error.lines().next().unwrap_or_default();
+                failures.push(format!("{} to {}: {}", name, label, reason));
             }
         };
         for format in ALLOWED_FORMATS {
-            let mut options = audio_args(format, Some(192)).unwrap();
-            options.push("-vn".to_string());
-            check(&clip, options, "audio", format);
+            for sound in &sounds {
+                for bitrate in [64, 320] {
+                    let options = audio_args(format, Some(bitrate)).unwrap();
+                    check(sound, options, format!("{} {}k", format, bitrate), format);
+                }
+            }
         }
         for format in VIDEO_FORMATS {
-            let codec = if *format == "webm" { "vp9" } else { "h264" };
-            let options = video_args(format, Some(codec), None, None).unwrap();
-            check(&clip, options, "video", format);
+            // Same choices as VIDEO_CODECS_FOR_FORMAT in App.vue.
+            let codecs: &[&str] = match *format {
+                "webm" => &["vp9"],
+                "mkv" => &["h264", "h265", "vp9"],
+                "mp4" | "mov" | "ts" | "mts" => &["h264", "h265"],
+                _ => &["h264"],
+            };
+            for video in &videos {
+                for codec in codecs {
+                    let options = video_args(format, Some(codec), None, None).unwrap();
+                    check(video, options, format!("{} {}", format, codec), format);
+                }
+            }
         }
         for format in FFMPEG_IMAGE_OUTPUT_FORMATS {
-            let options = image_args(format, Some(85), None);
-            check(&picture, options, "image", format);
+            for picture in &pictures {
+                let options = image_args(format, Some(85), None);
+                check(picture, options, format.to_string(), format);
+            }
         }
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 
     #[test]

@@ -134,6 +134,24 @@ mod tests {
     }
 
     #[test]
+    fn test_gray_and_16_bit_pictures_to_every_format() {
+        let dir = tempfile::tempdir().unwrap();
+        let pictures = [
+            ("gray", DynamicImage::new_luma8(4, 4)),
+            ("deep", DynamicImage::new_rgb16(4, 4)),
+        ];
+        for (name, picture) in pictures {
+            let input = dir.path().join(format!("{}.png", name));
+            picture.save(&input).unwrap();
+            for format in ["jpeg", "png", "webp", "bmp", "tiff", "gif", "ico"] {
+                let output = dir.path().join(format!("{}-out.{}", name, format));
+                let result = convert(input.to_str().unwrap(), format, None, output.to_str(), None);
+                assert!(result.is_ok(), "{} to {}: {:?}", name, format, result.err());
+            }
+        }
+    }
+
+    #[test]
     fn test_parse_format_jpeg() {
         assert!(matches!(parse_format("jpeg"), Ok(ImageFormat::Jpeg)));
         assert!(matches!(parse_format("jpg"), Ok(ImageFormat::Jpeg)));
