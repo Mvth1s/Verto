@@ -324,7 +324,7 @@ pub async fn convert(
 const FFMPEG_IMAGE_OUTPUT_FORMATS: &[&str] = &[
     "avif", "webp", "jpeg", "jpg", "png", "bmp", "tiff", "tif", "gif",
     "ico", // Photo and film
-    "jp2", "jls", "tga", "exr", "dpx", "sgi", // Simple and old
+    "jp2", "tga", "exr", "dpx", "sgi", // Simple and old
     "pcx", "ppm", "pgm", "pbm", "pam", "xbm",
 ];
 
@@ -605,8 +605,6 @@ fn image_args(
         // These encoders refuse gray pictures.
         "avif" => args.extend(["-pix_fmt", "yuv420p"].map(String::from)),
         "ico" => args.extend(["-pix_fmt", "bgra"].map(String::from)),
-        // JPEG-LS has no transparency.
-        "jls" => args.extend(["-pix_fmt", "rgb24"].map(String::from)),
         _ => {}
     }
     args

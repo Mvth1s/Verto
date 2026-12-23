@@ -24,7 +24,7 @@ interface FormatGroup {
 
 const IMAGE_FORMAT_GROUPS: FormatGroup[] = [
   { label: 'Common', formats: ['webp', 'jpeg', 'png', 'avif', 'bmp', 'tiff', 'gif', 'ico'] },
-  { label: 'Photo & Film', formats: ['jp2', 'jls', 'tga', 'exr', 'dpx', 'sgi'] },
+  { label: 'Photo & Film', formats: ['jp2', 'tga', 'exr', 'dpx', 'sgi'] },
   { label: 'Legacy', formats: ['pcx', 'ppm', 'pgm', 'pbm', 'pam', 'xbm'] },
 ]
 const AUDIO_FORMAT_GROUPS: FormatGroup[] = [
