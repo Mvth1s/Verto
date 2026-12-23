@@ -47,7 +47,12 @@ fn input_format_flag(input_path: &str) -> Option<&'static str> {
 }
 
 /// Pandoc options: a complete document, with its images looked up next to the source file.
-fn pandoc_args(input_path: &str, output_format: &str, out_path: &str) -> Vec<String> {
+fn pandoc_args(
+    input_path: &str,
+    output_format: &str,
+    out_path: &str,
+    typst: &std::path::Path,
+) -> Vec<String> {
     let dir = std::path::Path::new(input_path)
         .parent()
         .unwrap_or(std::path::Path::new("."));
@@ -62,6 +67,15 @@ fn pandoc_args(input_path: &str, output_format: &str, out_path: &str) -> Vec<Str
     ];
     if let Some(reader) = input_format_flag(input_path) {
         args.extend(["-f".to_string(), reader.to_string()]);
+    }
+    if output_format == "pdf" {
+        args.push(format!("--pdf-engine={}", typst.display()));
+        // Typst only reads pictures from the folder it runs in.
+        args.push("--extract-media=.".to_string());
+        // Pandoc's defaults are US Letter and no font at all, which Typst refuses.
+        // shortcut: these win over a document's own header, use --metadata-file if someone minds.
+        args.extend(["-V", "papersize=a4"].map(String::from));
+        args.extend(["-V", "mainfont=Libertinus Serif"].map(String::from));
     }
     args
 }
@@ -104,11 +118,14 @@ pub async fn convert(
         .map_err(|e| format!("Failed to read input metadata: {}", e))?
         .len();
 
+    let typst = super::typst::path()?;
+    let work_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let (mut rx, _child) = app
         .shell()
         .sidecar("pandoc")
         .map_err(|e| e.to_string())?
-        .args(pandoc_args(input_path, output_format, &out_path))
+        .args(pandoc_args(input_path, output_format, &out_path, &typst))
+        .current_dir(work_dir.path())
         .spawn()
         .map_err(|e| e.to_string())?;
 
@@ -146,6 +163,7 @@ pub async fn convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::converters::typst::installed_copy;
     use std::path::PathBuf;
 
     fn fixture(name: &str) -> String {
@@ -236,23 +254,38 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
+        let work_dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(work_dir.path());
         std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
         let input = dir.path().join("note.md");
-        std::fs::write(&input, "# Title\n\n![picture](picture.png)\n").unwrap();
-        let convert = |format: &str| {
+        std::fs::copy(fixture("report.md"), &input).unwrap();
+        let convert = |input: &std::path::Path, format: &str| {
             let output = dir.path().join(format!("note.{}", format));
-            let args = pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap());
+            let args = pandoc_args(
+                input.to_str().unwrap(),
+                format,
+                output.to_str().unwrap(),
+                &typst,
+            );
             let status = std::process::Command::new(&pandoc)
                 .args(args)
+                .current_dir(work_dir.path())
                 .status()
                 .expect("failed to run pandoc");
             assert!(status.success());
             std::fs::read(output).unwrap()
         };
 
-        assert!(convert("html").starts_with(b"<!DOCTYPE html>"));
-        let docx = convert("docx");
-        assert!(docx.windows(10).any(|w| w == b"word/media"));
+        assert!(convert(&input, "html").starts_with(b"<!DOCTYPE html>"));
+        let contains =
+            |file: &[u8], text: &str| file.windows(text.len()).any(|w| w == text.as_bytes());
+        assert!(contains(&convert(&input, "docx"), "word/media"));
+        for source in [&input, &dir.path().join("note.docx")] {
+            let pdf = convert(source, "pdf");
+            assert!(pdf.starts_with(b"%PDF"));
+            assert!(contains(&pdf, "/Image"), "the picture is missing");
+            assert!(contains(&pdf, "841.8"), "the page is not A4");
+        }
     }
 
     /// Writes every offered format, then reads back the ones the app accepts as input.
@@ -263,13 +296,21 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
+        let work_dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(work_dir.path());
         let input = dir.path().join("note.md");
         std::fs::write(&input, "# Title\n\nSome **needle** text.\n").unwrap();
         let mut failures = Vec::new();
         let mut convert = |input: &PathBuf, format: &str, output: PathBuf| {
-            let args = pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap());
+            let args = pandoc_args(
+                input.to_str().unwrap(),
+                format,
+                output.to_str().unwrap(),
+                &typst,
+            );
             let out = std::process::Command::new(&pandoc)
                 .args(args)
+                .current_dir(work_dir.path())
                 .output()
                 .expect("failed to run pandoc");
             if !out.status.success() {
@@ -278,8 +319,7 @@ mod tests {
             }
             output
         };
-        // PDF needs LaTeX, which the app asks the user to install.
-        for format in ALLOWED_FORMATS.iter().filter(|f| **f != "pdf") {
+        for format in ALLOWED_FORMATS {
             convert(&input, format, dir.path().join(format!("out.{}", format)));
         }
         let readable = [

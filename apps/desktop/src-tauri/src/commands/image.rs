@@ -1,5 +1,6 @@
 use crate::converters::ffmpeg as ffmpeg_converter;
 use crate::converters::image as image_converter;
+use crate::converters::typst::draw_svg;
 use serde::Serialize;
 use std::path::Path;
 
@@ -33,13 +34,32 @@ pub async fn convert_image(
     }
     let out_path = crate::converters::output_path(&input_path, &output_format, output_path);
 
-    let resize = match (resize_width, resize_height) {
+    let input_size = std::fs::metadata(input).map_err(|e| e.to_string())?.len();
+    // Typst draws SVGs, which neither the image crate nor FFmpeg can read.
+    let is_svg = input
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    let mut size = (resize_width, resize_height);
+    let drawing = if is_svg {
+        let dir = draw_svg(&app, &input_path, &output_format, size).await?;
+        // Already drawn at the requested size.
+        size = (None, None);
+        Some(dir)
+    } else {
+        None
+    };
+    let source = match &drawing {
+        Some(dir) => dir.path().join("out.png").to_string_lossy().into_owned(),
+        None => input_path,
+    };
+
+    let resize = match size {
         (Some(w), Some(h)) => Some((w, h)),
         (Some(w), None) => Some((w, u32::MAX)),
         (None, Some(h)) => Some((u32::MAX, h)),
         (None, None) => None,
     };
-    let (from, format, to) = (input_path.clone(), output_format.clone(), out_path.clone());
+    let (from, format, to) = (source.clone(), output_format.clone(), out_path.clone());
     let native = tauri::async_runtime::spawn_blocking(move || {
         image_converter::convert(&from, &format, quality, Some(&to), resize)
     })
@@ -47,33 +67,30 @@ pub async fn convert_image(
     .map_err(|e| e.to_string())?;
 
     // FFmpeg takes over for what the image crate cannot read or write: HEIC, AVIF, some TIFFs...
-    let Ok(result) = native else {
-        let resize = match (resize_width, resize_height) {
-            (None, None) => None,
-            pair => Some(pair),
-        };
-        let result = ffmpeg_converter::convert_image(
-            &app,
-            &input_path,
-            &output_format,
-            &out_path,
-            quality,
-            resize,
-        )
-        .await?;
-
-        return Ok(ConversionResult {
-            saved_bytes: result.input_size as i64 - result.output_size as i64,
-            output_path: result.output_path,
-            input_size: result.input_size,
-            output_size: result.output_size,
-        });
+    let (output_path, output_size) = match native {
+        Ok(result) => (result.output_path, result.output_size),
+        Err(_) => {
+            let resize = match size {
+                (None, None) => None,
+                pair => Some(pair),
+            };
+            let result = ffmpeg_converter::convert_image(
+                &app,
+                &source,
+                &output_format,
+                &out_path,
+                quality,
+                resize,
+            )
+            .await?;
+            (result.output_path, result.output_size)
+        }
     };
 
     Ok(ConversionResult {
-        saved_bytes: result.input_size as i64 - result.output_size as i64,
-        output_path: result.output_path,
-        input_size: result.input_size,
-        output_size: result.output_size,
+        saved_bytes: input_size as i64 - output_size as i64,
+        output_path,
+        input_size,
+        output_size,
     })
 }

@@ -5,7 +5,6 @@ use std::path::Path;
 #[derive(Debug)]
 pub struct ConversionResult {
     pub output_path: String,
-    pub input_size: u64,
     pub output_size: u64,
 }
 
@@ -39,10 +38,6 @@ pub fn convert(
         }
     };
 
-    let input_size = std::fs::metadata(input_path)
-        .map_err(|e| e.to_string())?
-        .len();
-
     let open_error = |e: image::ImageError| format!("Failed to open image: {}", e);
     let mut decoder = ImageReader::open(input)
         .map_err(|e| e.to_string())?
@@ -59,6 +54,13 @@ pub fn convert(
 
     match format {
         ImageFormat::Jpeg => {
+            if img.color().has_alpha() {
+                // JPEG has no transparency: without a white page, see-through areas turn black.
+                let white = image::Rgba([255; 4]);
+                let mut page = image::RgbaImage::from_pixel(img.width(), img.height(), white);
+                image::imageops::overlay(&mut page, &img.into_rgba8(), 0, 0);
+                img = DynamicImage::ImageRgba8(page).into_rgb8().into();
+            }
             let q = quality.unwrap_or(85);
             let mut file = std::fs::File::create(&out_path).map_err(|e| e.to_string())?;
             img.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(
@@ -95,7 +97,6 @@ pub fn convert(
 
     Ok(ConversionResult {
         output_path: out_path,
-        input_size,
         output_size,
     })
 }
@@ -281,6 +282,18 @@ mod tests {
         let result = convert("/nonexistent/path/file.png", "webp", None, None, None);
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("File not found"));
+    }
+
+    #[test]
+    fn test_transparent_png_to_jpeg_is_white() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("logo.png");
+        let output = dir.path().join("logo.jpeg");
+        image::RgbaImage::new(8, 8).save(&input).unwrap();
+        let output = output.to_str().unwrap();
+        convert(input.to_str().unwrap(), "jpeg", None, Some(output), None).unwrap();
+        let picture = image::open(output).unwrap().into_rgb8();
+        assert_eq!(picture.get_pixel(4, 4).0, [255; 3]);
     }
 
     #[test]

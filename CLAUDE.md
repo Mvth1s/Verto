@@ -14,7 +14,7 @@ You are the **Tech Lead** of the Verto project. The CTO is Mvth1s — he gives h
 
 - **Stack**: Tauri v2 (Rust) + Vue 3 + Vite + Tailwind CSS + pnpm workspaces
 - **Landing page**: Vue 3 + Vite → deployed on Vercel
-- **External converters**: FFmpeg and Pandoc (bundled as Tauri sidecars)
+- **External converters**: FFmpeg, Pandoc and Typst (bundled as Tauri sidecars)
 - **Repo**: https://github.com/Mvth1s/Verto
 
 ---
@@ -25,7 +25,7 @@ You are the **Tech Lead** of the Verto project. The CTO is Mvth1s — he gives h
 # Install all dependencies
 pnpm install
 
-# Download FFmpeg and Pandoc sidecars (needed after fresh clone)
+# Download FFmpeg, Pandoc and Typst sidecars (needed after fresh clone)
 pnpm --filter desktop download-sidecars
 
 # Run desktop app in dev mode
@@ -76,7 +76,7 @@ apps/desktop/
 │   │   ├── main.rs
 │   │   ├── lib.rs      # Tauri builder + invoke_handler registration
 │   │   ├── commands/   # Tauri commands: image.rs, document.rs, audio.rs, video.rs, fs.rs, updater.rs, cancel.rs, shell.rs
-│   │   └── converters/ # Wrappers: ffmpeg.rs, pandoc.rs, image.rs
+│   │   └── converters/ # Wrappers: ffmpeg.rs, pandoc.rs, typst.rs, image.rs
 │   └── capabilities/
 │       └── default.json
 ├── ui/                 # Vue 3 frontend
@@ -101,7 +101,7 @@ Tauri IPC bridge
      ▼
 Rust command (src-tauri/src/commands/*.rs)
      ├── Native: image crate (JPEG, PNG, WebP, BMP, TIFF, GIF)
-     └── Sidecar: FFmpeg (AVIF, audio, video) / Pandoc (documents)
+     └── Sidecar: FFmpeg (AVIF, audio, video) / Pandoc (documents) / Typst (PDF, SVG)
      ▼
 Result<ConversionResult, String> → back to Vue
      │  (also, during FFmpeg conversions:)
@@ -147,7 +147,8 @@ The Vue store registers a global listener with `listen('conversion-progress', ..
 | JPEG, PNG, WebP, BMP, TIFF, GIF, ICO | `image` Rust crate |
 | AVIF (sortie) | FFmpeg sidecar |
 | HEIC, HEIF, PSD, DDS, EXR, QOI (entrée seulement) | FFmpeg sidecar (décoder uniquement) |
-| Documents : html, pdf, docx, md, rst, odt, epub, txt, tex, adoc, org, rtf, pptx, ipynb, revealjs... | Pandoc sidecar |
+| SVG (entrée seulement) | Typst sidecar, puis comme un PNG |
+| Documents : html, pdf, docx, md, rst, odt, epub, txt, tex, adoc, org, rtf, pptx, ipynb, revealjs... | Pandoc sidecar (Typst pour le PDF) |
 | Audio lossy : mp3, aac, m4a, opus, ogg, spx, wma, amr, mp2, ra, ac3, eac3, mka | FFmpeg sidecar |
 | Audio lossless : flac, wav, aiff/aif, wv, tta, caf, au | FFmpeg sidecar |
 | Video : mp4, mkv, mov, webm, avi, m4v, ogv, gif, ts, flv, 3gp, mts, mxf, mpg, vob, wmv, asf, rm, apng | FFmpeg sidecar |

@@ -73,6 +73,10 @@ jobs:
         if: matrix.platform.os == 'windows-latest'
         run: pwsh apps/desktop/scripts/download-ffmpeg.ps1
 
+      - name: Download Typst sidecar
+        shell: bash
+        run: bash apps/desktop/scripts/download-typst.sh
+
       - name: Generate icon.icns (macOS)
         if: startsWith(matrix.platform.os, 'macos')
         run: |

@@ -122,6 +122,7 @@ const showUpdateBanner = computed(
   () => updateVersion.value !== null && updateVersion.value !== updateDismissedVersion.value,
 )
 const showSettings = ref(false)
+const isMac = navigator.platform.startsWith('Mac')
 const appVersion = ref('')
 
 function onThumbError(id: string) {
@@ -305,6 +306,13 @@ function handleQueueAction(fileId: string, status: string) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (e.key.toLowerCase() === 'o' && (isMac ? e.metaKey : e.ctrlKey)) {
+    e.preventDefault()
+    if (e.repeat || showSettings.value || activeCategory.value === 'history') return
+    openFilePicker()
+    return
+  }
+
   const el = e.target as HTMLElement
   const interactiveRoles = ['button', 'switch', 'checkbox', 'radio', 'textbox', 'slider']
   const isInteractive =
@@ -801,7 +809,10 @@ onUnmounted(() => {
               {{ t('dropzone.sub') }}
             </div>
           </div>
-          <div class="drop-kbd" aria-hidden="true"><kbd>⌘</kbd><kbd>O</kbd></div>
+          <div class="drop-kbd" aria-hidden="true">
+            <kbd>{{ isMac ? '⌘' : 'Ctrl' }}</kbd
+            ><kbd>O</kbd>
+          </div>
         </div>
 
         <div v-if="activeQueue.length > 0" class="queue" role="list" :aria-label="t('queue.title')">
@@ -931,21 +942,13 @@ onUnmounted(() => {
 
       <div class="field">
         <label class="field-label" for="format-select">{{ t('settings.format') }}</label>
-        <select
-          id="format-select"
-          v-model="settings.outputFormat"
-          class="select"
-          :aria-describedby="settings.outputFormat === 'pdf' ? 'format-hint' : undefined"
-        >
+        <select id="format-select" v-model="settings.outputFormat" class="select">
           <optgroup v-for="group in activeFormatGroups" :key="group.label" :label="group.label">
             <option v-for="fmt in group.formats" :key="fmt" :value="fmt">
               {{ fmt.toUpperCase() }}
             </option>
           </optgroup>
         </select>
-        <div v-if="settings.outputFormat === 'pdf'" id="format-hint" class="field-hint">
-          {{ t('settings.pdf_needs_latex') }}
-        </div>
       </div>
 
       <div v-if="activeCategory === 'images'" class="field">

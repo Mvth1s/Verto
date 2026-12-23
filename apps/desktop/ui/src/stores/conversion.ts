@@ -72,6 +72,7 @@ const IMAGE_EXTENSIONS = [
   'heic',
   'heif',
   'ico',
+  'svg',
   'psd',
   'dds',
   'exr',

@@ -51,7 +51,8 @@
     ],
     "externalBin": [
       "binaries/pandoc",
-      "binaries/ffmpeg"
+      "binaries/ffmpeg",
+      "binaries/typst"
     ]
   }
 }

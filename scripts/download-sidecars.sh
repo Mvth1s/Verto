@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads FFmpeg and Pandoc sidecars for the current (or specified) platform
+# Downloads FFmpeg, Pandoc and Typst sidecars for the current (or specified) platform
 # and places them in apps/desktop/src-tauri/binaries/ using the Tauri naming convention.
 #
 # Usage: ./scripts/download-sidecars.sh [--platform linux|macos|windows]
@@ -212,6 +212,7 @@ install_pandoc() {
 
 install_ffmpeg
 install_pandoc
+bash "$REPO_ROOT/apps/desktop/scripts/download-typst.sh" "$RUST_TARGET"
 
 echo ""
 echo "All sidecars ready in $BINARIES_DIR"
