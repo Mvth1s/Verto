@@ -4,12 +4,25 @@ use tauri_plugin_shell::ShellExt;
 /// Typst as installed: next to the app, where Tauri puts its sidecars.
 pub fn path() -> Result<PathBuf, String> {
     let app = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut dir = app.parent().unwrap_or(Path::new("."));
-    // `cargo test` runs one folder deeper.
-    if dir.ends_with("deps") {
-        dir = dir.parent().unwrap_or(dir);
-    }
-    Ok(dir.join(format!("typst{}", std::env::consts::EXE_SUFFIX)))
+    Ok(app.with_file_name(format!("typst{}", std::env::consts::EXE_SUFFIX)))
+}
+
+/// The downloaded Typst under its installed name, the only one Pandoc accepts.
+#[cfg(test)]
+pub fn installed_copy(dir: &Path) -> PathBuf {
+    let binaries = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+    let downloaded = std::fs::read_dir(binaries)
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|file| file.file_name().to_string_lossy().starts_with("typst-"))
+        .expect("download-typst.sh has not been run")
+        .path();
+    let installed = dir.join(format!("typst{}", std::env::consts::EXE_SUFFIX));
+    // Linux may refuse to run a file that was just copied, so link it when possible.
+    std::fs::hard_link(&downloaded, &installed)
+        .or_else(|_| std::fs::copy(&downloaded, &installed).map(|_| ()))
+        .unwrap();
+    installed
 }
 
 /// Requested width and height, in pixels.
@@ -84,7 +97,7 @@ mod tests {
         std::fs::write(&input, HALF_RED.replace("SIZE", attributes)).unwrap();
         let dir = tempfile::tempdir().unwrap();
         prepare(dir.path(), input.to_str().unwrap(), format, size).unwrap();
-        let out = std::process::Command::new(path().unwrap())
+        let out = std::process::Command::new(installed_copy(dir.path()))
             .args(DRAW_ARGS)
             .current_dir(dir.path())
             .output()

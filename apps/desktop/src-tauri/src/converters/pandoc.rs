@@ -51,7 +51,8 @@ fn pandoc_args(
     input_path: &str,
     output_format: &str,
     out_path: &str,
-) -> Result<Vec<String>, String> {
+    typst: &std::path::Path,
+) -> Vec<String> {
     let dir = std::path::Path::new(input_path)
         .parent()
         .unwrap_or(std::path::Path::new("."));
@@ -68,12 +69,11 @@ fn pandoc_args(
         args.extend(["-f".to_string(), reader.to_string()]);
     }
     if output_format == "pdf" {
-        let typst = super::typst::path()?;
         args.push(format!("--pdf-engine={}", typst.display()));
         // Pandoc's own default is US Letter.
         args.extend(["-V", "papersize=a4"].map(String::from));
     }
-    Ok(args)
+    args
 }
 
 pub async fn convert(
@@ -114,11 +114,12 @@ pub async fn convert(
         .map_err(|e| format!("Failed to read input metadata: {}", e))?
         .len();
 
+    let typst = super::typst::path()?;
     let (mut rx, _child) = app
         .shell()
         .sidecar("pandoc")
         .map_err(|e| e.to_string())?
-        .args(pandoc_args(input_path, output_format, &out_path)?)
+        .args(pandoc_args(input_path, output_format, &out_path, &typst))
         .spawn()
         .map_err(|e| e.to_string())?;
 
@@ -156,6 +157,7 @@ pub async fn convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::converters::typst::installed_copy;
     use std::path::PathBuf;
 
     fn fixture(name: &str) -> String {
@@ -246,6 +248,7 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(dir.path());
         std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
         let input = dir.path().join("note.md");
         std::fs::write(
@@ -256,8 +259,12 @@ mod tests {
         .unwrap();
         let convert = |format: &str| {
             let output = dir.path().join(format!("note.{}", format));
-            let args =
-                pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap()).unwrap();
+            let args = pandoc_args(
+                input.to_str().unwrap(),
+                format,
+                output.to_str().unwrap(),
+                &typst,
+            );
             let status = std::process::Command::new(&pandoc)
                 .args(args)
                 .status()
@@ -284,12 +291,17 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(dir.path());
         let input = dir.path().join("note.md");
         std::fs::write(&input, "# Title\n\nSome **needle** text.\n").unwrap();
         let mut failures = Vec::new();
         let mut convert = |input: &PathBuf, format: &str, output: PathBuf| {
-            let args =
-                pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap()).unwrap();
+            let args = pandoc_args(
+                input.to_str().unwrap(),
+                format,
+                output.to_str().unwrap(),
+                &typst,
+            );
             let out = std::process::Command::new(&pandoc)
                 .args(args)
                 .output()
