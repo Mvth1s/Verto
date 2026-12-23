@@ -70,8 +70,11 @@ fn pandoc_args(
     }
     if output_format == "pdf" {
         args.push(format!("--pdf-engine={}", typst.display()));
-        // Pandoc's own default is US Letter.
+        // Typst only reads pictures from the folder it runs in.
+        args.push("--extract-media=.".to_string());
+        // Pandoc's defaults are US Letter and no font at all, which Typst refuses.
         args.extend(["-V", "papersize=a4"].map(String::from));
+        args.extend(["-V", "mainfont=Libertinus Serif"].map(String::from));
     }
     args
 }
@@ -115,11 +118,13 @@ pub async fn convert(
         .len();
 
     let typst = super::typst::path()?;
+    let work_dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let (mut rx, _child) = app
         .shell()
         .sidecar("pandoc")
         .map_err(|e| e.to_string())?
         .args(pandoc_args(input_path, output_format, &out_path, &typst))
+        .current_dir(work_dir.path())
         .spawn()
         .map_err(|e| e.to_string())?;
 
@@ -248,7 +253,8 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let typst = installed_copy(dir.path());
+        let work_dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(work_dir.path());
         std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
         let input = dir.path().join("note.md");
         std::fs::write(
@@ -257,7 +263,7 @@ mod tests {
              | a | b |\n|---|--:|\n| 1 | 2 |\n\n```js\nlet a = 1\n```\n\n$$x^2$$\n\nNote[^1]\n\n[^1]: Here.\n",
         )
         .unwrap();
-        let convert = |format: &str| {
+        let convert = |input: &std::path::Path, format: &str| {
             let output = dir.path().join(format!("note.{}", format));
             let args = pandoc_args(
                 input.to_str().unwrap(),
@@ -267,20 +273,23 @@ mod tests {
             );
             let status = std::process::Command::new(&pandoc)
                 .args(args)
+                .current_dir(work_dir.path())
                 .status()
                 .expect("failed to run pandoc");
             assert!(status.success());
             std::fs::read(output).unwrap()
         };
 
-        assert!(convert("html").starts_with(b"<!DOCTYPE html>"));
+        assert!(convert(&input, "html").starts_with(b"<!DOCTYPE html>"));
         let contains =
             |file: &[u8], text: &str| file.windows(text.len()).any(|w| w == text.as_bytes());
-        assert!(contains(&convert("docx"), "word/media"));
-        let pdf = convert("pdf");
-        assert!(pdf.starts_with(b"%PDF"));
-        assert!(contains(&pdf, "/Image"), "the picture is missing");
-        assert!(contains(&pdf, "841.89"), "the page is not A4");
+        assert!(contains(&convert(&input, "docx"), "word/media"));
+        for source in [&input, &dir.path().join("note.docx")] {
+            let pdf = convert(source, "pdf");
+            assert!(pdf.starts_with(b"%PDF"));
+            assert!(contains(&pdf, "/Image"), "the picture is missing");
+            assert!(contains(&pdf, "841.8"), "the page is not A4");
+        }
     }
 
     /// Writes every offered format, then reads back the ones the app accepts as input.
@@ -291,7 +300,8 @@ mod tests {
             None => return,
         };
         let dir = tempfile::tempdir().unwrap();
-        let typst = installed_copy(dir.path());
+        let work_dir = tempfile::tempdir().unwrap();
+        let typst = installed_copy(work_dir.path());
         let input = dir.path().join("note.md");
         std::fs::write(&input, "# Title\n\nSome **needle** text.\n").unwrap();
         let mut failures = Vec::new();
@@ -304,6 +314,7 @@ mod tests {
             );
             let out = std::process::Command::new(&pandoc)
                 .args(args)
+                .current_dir(work_dir.path())
                 .output()
                 .expect("failed to run pandoc");
             if !out.status.success() {

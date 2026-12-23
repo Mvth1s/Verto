@@ -50,7 +50,7 @@ fn prepare(dir: &Path, input_path: &str, output_format: &str, size: Size) -> std
         r#"#set page(width: auto, height: auto, margin: 0pt, fill: {fill})
 #context {{
   let size = measure(image("in.svg"))
-  image("in.svg", width: size.width * {ratio})
+  image("in.svg", width: size.width * ({ratio}))
 }}
 "#
     );
