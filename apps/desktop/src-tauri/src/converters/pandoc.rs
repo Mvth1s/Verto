@@ -34,6 +34,22 @@ fn output_format_flag(format: &str) -> &str {
     }
 }
 
+/// Pandoc options: a complete document, with its images looked up next to the source file.
+fn pandoc_args(input_path: &str, output_format: &str, out_path: &str) -> Vec<String> {
+    let dir = std::path::Path::new(input_path)
+        .parent()
+        .unwrap_or(std::path::Path::new("."));
+    vec![
+        input_path.to_string(),
+        "-s".to_string(),
+        format!("--resource-path={}", dir.display()),
+        "-t".to_string(),
+        output_format_flag(output_format).to_string(),
+        "-o".to_string(),
+        out_path.to_string(),
+    ]
+}
+
 pub async fn convert(
     app: &tauri::AppHandle,
     input_path: &str,
@@ -76,13 +92,7 @@ pub async fn convert(
         .shell()
         .sidecar("pandoc")
         .map_err(|e| e.to_string())?
-        .args([
-            input_path,
-            "-t",
-            output_format_flag(output_format),
-            "-o",
-            &out_path,
-        ])
+        .args(pandoc_args(input_path, output_format, &out_path))
         .spawn()
         .map_err(|e| e.to_string())?;
 
@@ -202,6 +212,32 @@ mod tests {
     }
 
     // ── Integration: real Pandoc sidecar ─────────────────────────────────────
+
+    #[test]
+    fn test_document_is_complete_and_keeps_local_images() {
+        let pandoc = match pandoc_bin() {
+            Some(p) => p,
+            None => return,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(fixture("sample.png"), dir.path().join("picture.png")).unwrap();
+        let input = dir.path().join("note.md");
+        std::fs::write(&input, "# Title\n\n![picture](picture.png)\n").unwrap();
+        let convert = |format: &str| {
+            let output = dir.path().join(format!("note.{}", format));
+            let args = pandoc_args(input.to_str().unwrap(), format, output.to_str().unwrap());
+            let status = std::process::Command::new(&pandoc)
+                .args(args)
+                .status()
+                .expect("failed to run pandoc");
+            assert!(status.success());
+            std::fs::read(output).unwrap()
+        };
+
+        assert!(convert("html").starts_with(b"<!DOCTYPE html>"));
+        let docx = convert("docx");
+        assert!(docx.windows(10).any(|w| w == b"word/media"));
+    }
 
     #[test]
     fn test_md_to_html() {

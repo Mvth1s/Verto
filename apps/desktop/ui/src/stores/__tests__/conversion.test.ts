@@ -484,3 +484,82 @@ describe('video category', () => {
     expect(store.queue[0].status).toBe('done')
   })
 })
+
+describe('windows paths and running batches', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+  })
+
+  describe('windows paths', () => {
+    it('writes next to the source file', async () => {
+      mockInvoke.mockResolvedValue(IMAGE_RESULT)
+      const store = useConversionStore()
+      store.addFiles([{ name: 'img.v2.jpg', path: 'C:\\Users\\x\\img.v2.jpg' }], 'image')
+      await store.convertAll('image')
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'convert_image',
+        expect.objectContaining({ outputPath: 'C:\\Users\\x\\img.v2.webp' }),
+      )
+    })
+
+    it('writes in the chosen output directory', async () => {
+      mockInvoke.mockResolvedValue(IMAGE_RESULT)
+      useSettingsStore().outputDirectory = 'D:\\out'
+      const store = useConversionStore()
+      store.addFiles([{ name: 'img.jpg', path: 'C:\\Users\\x\\img.jpg' }], 'image')
+      await store.convertAll('image')
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'convert_image',
+        expect.objectContaining({ outputPath: 'D:\\out\\img.webp' }),
+      )
+    })
+
+    it('shows only the file name for a dropped folder', async () => {
+      mockInvoke.mockResolvedValue(['C:\\Users\\x\\img.jpg'])
+      const store = useConversionStore()
+      await store.addDirectory('C:\\Users\\x', 'image')
+      expect(store.queue[0].name).toBe('img.jpg')
+    })
+  })
+
+  it('keeps the format chosen at the start when it changes during a batch', async () => {
+    const store = useConversionStore()
+    const settings = useSettingsStore()
+    settings.outputFormat = 'mp4'
+    store.addFiles(
+      [
+        { name: 'a.mov', path: '/tmp/a.mov' },
+        { name: 'b.mov', path: '/tmp/b.mov' },
+      ],
+      'video',
+    )
+    mockInvoke.mockImplementation(async () => {
+      settings.outputFormat = 'webp'
+      return IMAGE_RESULT
+    })
+    await store.convertAll('video')
+    expect(mockInvoke).toHaveBeenLastCalledWith(
+      'convert_video',
+      expect.objectContaining({ outputFormat: 'mp4', outputPath: '/tmp/b.mp4' }),
+    )
+  })
+
+  it('skips a file removed during a batch', async () => {
+    const store = useConversionStore()
+    store.addFiles(
+      [
+        { name: 'a.jpg', path: '/tmp/a.jpg' },
+        { name: 'b.jpg', path: '/tmp/b.jpg' },
+      ],
+      'image',
+    )
+    mockInvoke.mockImplementation(async () => {
+      if (store.queue[1]) store.removeFile(store.queue[1].id)
+      return IMAGE_RESULT
+    })
+    await store.convertAll('image')
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+  })
+})

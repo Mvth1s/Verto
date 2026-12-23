@@ -29,12 +29,14 @@ pub async fn convert_audio(
         }
     }
 
+    let out = crate::converters::output_path(&input_path, &output_format, output_path);
+
     let result = ffmpeg_converter::convert(
         &app,
         &state,
         &input_path,
         &output_format,
-        output_path.as_deref(),
+        Some(&out),
         bitrate,
         &file_id,
     )

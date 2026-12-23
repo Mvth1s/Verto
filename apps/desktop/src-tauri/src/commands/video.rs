@@ -34,12 +34,7 @@ pub async fn convert_video(
         }
     }
 
-    let out = output_path.unwrap_or_else(|| {
-        std::path::Path::new(&input_path)
-            .with_extension(&output_format)
-            .to_string_lossy()
-            .into_owned()
-    });
+    let out = crate::converters::output_path(&input_path, &output_format, output_path);
 
     let result = ffmpeg_converter::convert_video(
         &app,

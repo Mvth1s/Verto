@@ -9,6 +9,7 @@ const locale = ref<Locale>('en')
 function setLocale(l: Locale) {
   locale.value = l
   i18nLocale.value = l
+  document.documentElement.lang = l
 }
 </script>
 

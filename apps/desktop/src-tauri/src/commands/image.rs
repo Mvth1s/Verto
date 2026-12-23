@@ -37,18 +37,12 @@ pub async fn convert_image(
         return Err("Input path must be absolute".to_string());
     }
 
-    let out_path = match output_path {
-        Some(ref p) => {
-            if !Path::new(p).is_absolute() {
-                return Err("Output path must be absolute".to_string());
-            }
-            p.clone()
+    if let Some(ref out) = output_path {
+        if !Path::new(out).is_absolute() {
+            return Err("Output path must be absolute".to_string());
         }
-        None => input
-            .with_extension(&output_format)
-            .to_string_lossy()
-            .into_owned(),
-    };
+    }
+    let out_path = crate::converters::output_path(&input_path, &output_format, output_path);
 
     let input_ext = input
         .extension()
@@ -65,9 +59,15 @@ pub async fn convert_image(
             (None, None) => None,
             pair => Some(pair),
         };
-        let result =
-            ffmpeg_converter::convert_image(&app, &input_path, &output_format, &out_path, resize)
-                .await?;
+        let result = ffmpeg_converter::convert_image(
+            &app,
+            &input_path,
+            &output_format,
+            &out_path,
+            quality,
+            resize,
+        )
+        .await?;
 
         return Ok(ConversionResult {
             saved_bytes: result.input_size as i64 - result.output_size as i64,
